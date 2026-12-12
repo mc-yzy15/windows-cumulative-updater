@@ -132,4 +132,4 @@ This is an unofficial, community project. Installing cumulative updates changes 
 
 ## License / 许可证
 
-TBD.
+GNU Affero General Public License v3.0
