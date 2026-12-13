@@ -8,6 +8,7 @@
 <style>
 /* ============ tokens ============ */
 :root{
+  color-scheme:dark;
   --desktop:#0a0e14;                 /* 应用外桌面 */
   --bg:#141a22;                      /* 应用内背景 */
   --surface:#1a222d;                 /* 卡片表面 */
@@ -21,12 +22,20 @@
   --accent-strong:#5cc4b4;
   --accent-ink:#0c1216;              /* accent 底上的文字 */
   --accent-dim:rgba(69,179,162,.13);
+  --accent-border:rgba(69,179,162,.3);
   --success:#5bc08a;
   --success-dim:rgba(91,192,138,.12);
-  --warn:#e3b04b;
+  --success-border:rgba(91,192,138,.32);
+  --warn:#efc465;
   --warn-dim:rgba(227,176,75,.12);
+  --warn-border:rgba(227,176,75,.32);
   --danger:#e07b6a;
   --danger-dim:rgba(224,123,106,.12);
+  --danger-border:rgba(224,123,106,.32);
+  --inset-bg:rgba(0,0,0,.25);        /* 哈希行/错误码等深内嵌背景 */
+  --skel-hi:rgba(255,255,255,.05);   /* 骨架屏高光 */
+  --on-danger:#160b09;               /* danger 底上的文字 */
+  --veil:rgba(4,6,10,.55);           /* 抽屉/弹窗遮罩 */
   --font-display:"Bahnschrift","Segoe UI","Microsoft YaHei",sans-serif;
   --font-body:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
   --font-mono:"Cascadia Code","Cascadia Mono",Consolas,"Courier New",monospace;
@@ -38,6 +47,39 @@
   --ease:cubic-bezier(.2,0,0,1);
   --shadow-win:0 24px 80px rgba(0,0,0,.55),0 4px 16px rgba(0,0,0,.4);
   --shadow-pop:0 12px 40px rgba(0,0,0,.5);
+}
+/* ============ 浅色主题 ============ */
+:root[data-theme="light"]{
+  color-scheme:light;
+  --desktop:#dde3ea;
+  --bg:#f4f6f9;
+  --surface:#ffffff;
+  --surface-2:#e9eef4;
+  --border:rgba(16,34,50,.10);
+  --border-strong:rgba(16,34,50,.20);
+  --fg:#1a2430;
+  --muted:#485d6f;
+  --faint:#5d7387;
+  --accent:#12857a;
+  --accent-strong:#0e6e64;
+  --accent-ink:#ffffff;
+  --accent-dim:rgba(18,133,122,.10);
+  --accent-border:rgba(18,133,122,.32);
+  --success:#1f7c46;
+  --success-dim:rgba(31,124,70,.10);
+  --success-border:rgba(31,124,70,.32);
+  --warn:#7d570e;
+  --warn-dim:rgba(143,100,16,.10);
+  --warn-border:rgba(143,100,16,.32);
+  --danger:#b23f31;
+  --danger-dim:rgba(178,63,49,.09);
+  --danger-border:rgba(178,63,49,.32);
+  --inset-bg:rgba(16,34,50,.07);
+  --skel-hi:rgba(255,255,255,.7);
+  --on-danger:#ffffff;
+  --veil:rgba(20,32,44,.42);
+  --shadow-win:0 24px 80px rgba(30,45,60,.28),0 4px 16px rgba(30,45,60,.18);
+  --shadow-pop:0 12px 40px rgba(30,45,60,.22);
 }
 /* ============ base ============ */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -81,9 +123,16 @@ svg{display:block}
 .titlebar .app-name{font-family:var(--font-display);font-weight:600;font-size:12.5px;letter-spacing:.02em}
 .titlebar .win-tag{font-size:12px;color:var(--faint);letter-spacing:.06em;text-transform:uppercase}
 .win-controls{margin-left:auto;display:flex;height:100%}
+.theme-toggle{width:36px;height:30px;margin-right:4px;border-radius:6px;display:grid;place-items:center;color:var(--muted);transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.theme-toggle:hover{background:var(--surface-2);color:var(--fg)}
+.theme-toggle:focus-visible{outline:2px solid var(--accent-strong);outline-offset:1px}
+.theme-toggle svg{width:16px;height:16px}
+.theme-toggle .moon{display:none}
+:root[data-theme="light"] .theme-toggle .sun{display:none}
+:root[data-theme="light"] .theme-toggle .moon{display:block}
 .win-controls span{width:46px;height:100%;display:grid;place-items:center;color:var(--muted)}
 .win-controls span svg{width:10px;height:10px}
-.win-controls .close:hover{background:var(--danger);color:#160b09}
+.win-controls .close:hover{background:var(--danger);color:var(--on-danger)}
 .shell{flex:1;display:grid;grid-template-columns:230px 1fr;min-height:0}
 @media (max-width:1060px){.shell{grid-template-columns:64px 1fr}}
 /* ============ 侧栏 ============ */
@@ -166,7 +215,7 @@ main{overflow-y:auto;min-width:0}
   display:inline-flex;align-items:center;gap:8px;
   font-family:var(--font-mono);font-size:12px;
   background:var(--accent-dim);color:var(--accent-strong);
-  border:1px solid rgba(69,179,162,.3);border-radius:6px;
+  border:1px solid var(--accent-border);border-radius:6px;
   padding:4px 10px;letter-spacing:.02em;
 }
 .update-card .kb-line{display:flex;align-items:baseline;gap:12px;margin:8px 0 4px;flex-wrap:wrap}
@@ -192,9 +241,9 @@ main{overflow-y:auto;min-width:0}
   padding:12px 16px;margin-bottom:16px;font-size:12.5px;
 }
 .alert svg{width:18px;height:18px;flex:none}
-.alert.warn{background:var(--warn-dim);border-color:rgba(227,176,75,.35);color:var(--warn)}
-.alert.error{background:var(--danger-dim);border-color:rgba(224,123,106,.35);color:var(--danger)}
-.alert.info{background:var(--accent-dim);border-color:rgba(69,179,162,.35);color:var(--accent-strong)}
+.alert.warn{background:var(--warn-dim);border-color:var(--warn-border);color:var(--warn)}
+.alert.error{background:var(--danger-dim);border-color:var(--danger-border);color:var(--danger)}
+.alert.info{background:var(--accent-dim);border-color:var(--accent-border);color:var(--accent-strong)}
 .alert .alert-body{flex:1;min-width:0}
 .alert .alert-body strong{font-weight:600}
 .alert .alert-body .detail{color:var(--muted);font-size:13px;margin-top:2px}
@@ -211,7 +260,7 @@ main{overflow-y:auto;min-width:0}
 .state-wrap{position:relative}
 .state-wrap [data-state-panel][hidden]{display:none}
 /* 骨架 */
-.skel{border-radius:6px;background:linear-gradient(90deg,var(--surface-2) 25%,rgba(255,255,255,.05) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+.skel{border-radius:6px;background:linear-gradient(90deg,var(--surface-2) 25%,var(--skel-hi) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:shimmer 1.4s linear infinite}
 @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.skel{animation:none}}
 .skel-line{height:12px;margin-bottom:10px}
@@ -230,11 +279,11 @@ main{overflow-y:auto;min-width:0}
 .empty h3{font-size:15px;font-weight:600;margin-bottom:6px}
 .empty p{color:var(--muted);font-size:14px;max-width:46ch;margin:0 auto 16px}
 /* 错误态 */
-.err-card{background:var(--danger-dim);border:1px solid rgba(224,123,106,.35);border-radius:var(--radius-lg);padding:20px}
+.err-card{background:var(--danger-dim);border:1px solid var(--danger-border);border-radius:var(--radius-lg);padding:20px}
 .err-card h3{color:var(--danger);font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .err-card h3 svg{width:17px;height:17px}
 .err-card .cause{color:var(--fg);font-size:13px;margin-bottom:4px}
-.err-card .code{font-family:var(--font-mono);font-size:12px;color:var(--muted);background:rgba(0,0,0,.25);border-radius:4px;padding:2px 8px;display:inline-block;margin-bottom:12px}
+.err-card .code{font-family:var(--font-mono);font-size:12px;color:var(--muted);background:var(--inset-bg);border-radius:4px;padding:2px 8px;display:inline-block;margin-bottom:12px}
 .err-card .actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .err-card .last-attempt{font-size:12px;color:var(--muted)}
 /* ============ 表格 ============ */
@@ -251,10 +300,10 @@ tr.reco{background:var(--accent-dim)}
 tr.reco:hover{background:var(--accent-dim)}
 .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid;white-space:nowrap}
 .pill .pdot{width:5px;height:5px;border-radius:50%;background:currentColor}
-.pill.ok{color:var(--success);border-color:rgba(91,192,138,.35);background:var(--success-dim)}
-.pill.warn{color:var(--warn);border-color:rgba(227,176,75,.35);background:var(--warn-dim)}
-.pill.bad{color:var(--danger);border-color:rgba(224,123,106,.35);background:var(--danger-dim)}
-.pill.acc{color:var(--accent-strong);border-color:rgba(69,179,162,.35);background:var(--accent-dim)}
+.pill.ok{color:var(--success);border-color:var(--success-border);background:var(--success-dim)}
+.pill.warn{color:var(--warn);border-color:var(--warn-border);background:var(--warn-dim)}
+.pill.bad{color:var(--danger);border-color:var(--danger-border);background:var(--danger-dim)}
+.pill.acc{color:var(--accent-strong);border-color:var(--accent-border);background:var(--accent-dim)}
 .pill.neutral{color:var(--muted);border-color:var(--border-strong);background:var(--surface-2)}
 /* ============ 开关 ============ */
 .switch{display:inline-flex;align-items:center;gap:9px;cursor:pointer;min-height:28px}
@@ -285,9 +334,9 @@ tr.reco:hover{background:var(--accent-dim)}
 .seg-cell .seg-state{font-size:12px;color:var(--faint);margin-top:6px;letter-spacing:.04em}
 .seg-cell.done .seg-state{color:var(--success)}
 .verify-card{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
-.verify-card .ok-ic{width:40px;height:40px;border-radius:50%;background:var(--success-dim);border:1px solid rgba(91,192,138,.35);display:grid;place-items:center;color:var(--success);flex:none}
+.verify-card .ok-ic{width:40px;height:40px;border-radius:50%;background:var(--success-dim);border:1px solid var(--success-border);display:grid;place-items:center;color:var(--success);flex:none}
 .verify-card .ok-ic svg{width:20px;height:20px}
-.hash-row{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.25);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-family:var(--font-mono);font-size:12px;color:var(--muted);max-width:100%}
+.hash-row{display:flex;align-items:center;gap:8px;background:var(--inset-bg);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-family:var(--font-mono);font-size:12px;color:var(--muted);max-width:100%}
 .hash-row code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .icon-btn{width:30px;height:30px;min-width:30px;border-radius:6px;display:grid;place-items:center;border:1px solid var(--border-strong);color:var(--muted)}
 .icon-btn:hover{background:var(--surface-2);color:var(--fg)}
@@ -333,7 +382,7 @@ tr.reco:hover{background:var(--accent-dim)}
 .hist-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px}
 .hash-cell{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
 /* ============ drawer / modal / toast ============ */
-.drawer-veil{position:fixed;inset:0;background:rgba(4,6,10,.55);z-index:40;opacity:0;pointer-events:none;transition:opacity var(--dur-slow) var(--ease)}
+.drawer-veil{position:fixed;inset:0;background:var(--veil);z-index:40;opacity:0;pointer-events:none;transition:opacity var(--dur-slow) var(--ease)}
 .drawer-veil.open{opacity:1;pointer-events:auto}
 .drawer{
   position:fixed;top:0;right:0;bottom:0;width:400px;max-width:92vw;z-index:50;
@@ -350,7 +399,7 @@ tr.reco:hover{background:var(--accent-dim)}
 .drawer dl .sys-fact{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--border);font-size:12.5px}
 .drawer dl dt{color:var(--muted)}
 .drawer dl dd{text-align:right;font-family:var(--font-mono);font-size:12.5px;max-width:200px;overflow-wrap:anywhere}
-.modal-veil{position:fixed;inset:0;background:rgba(4,6,10,.6);z-index:60;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity var(--dur) var(--ease)}
+.modal-veil{position:fixed;inset:0;background:var(--veil);z-index:60;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity var(--dur) var(--ease)}
 .modal-veil.open{opacity:1;pointer-events:auto}
 .modal-veil[hidden]{display:none}
 .modal{
@@ -375,7 +424,7 @@ tr.reco:hover{background:var(--accent-dim)}
   position:fixed;bottom:14px;right:16px;z-index:30;
   font-size:12px;letter-spacing:.1em;text-transform:uppercase;
   color:var(--faint);border:1px dashed var(--border-strong);
-  padding:4px 10px;border-radius:999px;background:rgba(10,14,20,.7);
+  padding:4px 10px;border-radius:999px;background:var(--surface);
 }
 </style>
 </head>
@@ -399,6 +448,8 @@ tr.reco:hover{background:var(--accent-dim)}
     <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7.5 5.5v13l10-6.5z"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.2M12 19v2.2M2.8 12h2.2M19 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
     <symbol id="i-min" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></symbol>
     <symbol id="i-max" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></symbol>
@@ -413,6 +464,10 @@ tr.reco:hover{background:var(--accent-dim)}
     <svg class="app-icon" aria-hidden="true"><use href="#i-app"/></svg>
     <span class="app-name">wcu — 累积更新助手</span>
     <span class="win-tag">Windows 桌面原型 · 演示数据</span>
+    <button type="button" class="theme-toggle" id="themeToggle" aria-pressed="false" aria-label="切换到浅色模式" title="切换深浅模式">
+      <svg class="sun" aria-hidden="true"><use href="#i-sun"/></svg>
+      <svg class="moon" aria-hidden="true"><use href="#i-moon"/></svg>
+    </button>
     <div class="win-controls" aria-hidden="true">
       <span><svg><use href="#i-min"/></svg></span>
       <span><svg><use href="#i-max"/></svg></span>
@@ -752,7 +807,7 @@ tr.reco:hover{background:var(--accent-dim)}
 
         <!-- 缓存命中 -->
         <div data-state-panel="cache" hidden>
-          <div class="card" style="border-color:rgba(91,192,138,.3)">
+          <div class="card" style="border-color:var(--success-border)">
             <div class="panel-title">
               <div><h2>命中已验证的本地缓存</h2><div class="card-sub">KB5046700 的 SHA256 与 state.json 记录一致，跳过下载</div></div>
               <span class="pill ok"><span class="pdot" aria-hidden="true"></span>缓存命中</span>
@@ -1164,6 +1219,31 @@ tr.reco:hover{background:var(--accent-dim)}
 "use strict";
 var $=function(s,c){return (c||document).querySelector(s)};
 var $$=function(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))};
+
+/* ---------- 深浅主题 ---------- */
+var themeBtn=$("#themeToggle");
+function applyTheme(t){
+  document.documentElement.setAttribute("data-theme",t);
+  var light=(t==="light");
+  if(themeBtn){
+    themeBtn.setAttribute("aria-pressed",String(light));
+    themeBtn.setAttribute("aria-label",light?"切换到深色模式":"切换到浅色模式");
+  }
+  try{localStorage.setItem("wcu-theme",t)}catch(e){}
+}
+(function(){
+  var t="dark";
+  try{
+    var u=new URLSearchParams(location.search).get("theme");
+    var s=localStorage.getItem("wcu-theme");
+    var mq=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches;
+    t=u||s||(mq?"light":"dark");
+  }catch(e){}
+  applyTheme(t==="light"?"light":"dark");
+})();
+if(themeBtn)themeBtn.addEventListener("click",function(){
+  applyTheme(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light");
+});
 
 /* ---------- toast ---------- */
 var toastZone=$("#toastZone");

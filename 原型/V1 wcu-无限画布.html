@@ -1109,8 +1109,28 @@
       </div>`
     });
 
+    const lightCard = addDesignSystemCard(rightOf(compCard, 24), dsY, 300, null, 'custom', {
+      title: '浅色主题 · 标题栏一键切换',
+      html: `<div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;flex-wrap:wrap;gap:12px;">
+          <div class="swatch-item"><div class="swatch-circle" style="background:#f4f6f9;border:1px solid rgba(16,34,50,.15);"></div><div class="swatch-name">背景</div><div class="swatch-hex">#f4f6f9</div></div>
+          <div class="swatch-item"><div class="swatch-circle" style="background:#ffffff;border:1px solid rgba(16,34,50,.15);"></div><div class="swatch-name">表面</div><div class="swatch-hex">#ffffff</div></div>
+          <div class="swatch-item"><div class="swatch-circle" style="background:#12857a;"></div><div class="swatch-name">Accent</div><div class="swatch-hex">#12857a</div></div>
+          <div class="swatch-item"><div class="swatch-circle" style="background:#1a2430;"></div><div class="swatch-name">文字</div><div class="swatch-hex">#1a2430</div></div>
+        </div>
+        <div style="background:#f4f6f9;border:1px solid rgba(16,34,50,.15);border-radius:8px;padding:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span style="font-size:13px;font-weight:700;color:#1a2430;font-family:Bahnschrift,'Segoe UI',sans-serif;">本月更新状态</span>
+            <span style="width:30px;height:16px;border-radius:999px;background:#12857a;position:relative;display:inline-block;"><span style="position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:#fff;"></span></span>
+          </div>
+          <div style="border:1px solid rgba(143,100,16,.32);background:rgba(143,100,16,.10);border-radius:6px;padding:6px 10px;font-size:12px;line-height:1.5;color:#7d570e;">有已安装的更新等待重启生效 — 由你决定</div>
+        </div>
+        <div style="font-size:12px;line-height:1.5;color:var(--text-secondary);">语义色在浅色下降一档明度保对比度；切换持久化于 localStorage，并跟随系统 prefers-color-scheme。</div>
+      </div>`
+    });
+
     /* ── Row 3: 页面设计稿 ───────────────────────── */
-    const r3Start = maxY([colorCard, typeCard, compCard], 80);
+    const r3Start = maxY([colorCard, typeCard, compCard, lightCard], 80);
     addSection(r3Start, UI_STRINGS.sections.deliverables);
 
     const pagesY = r3Start + 60;
