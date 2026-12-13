@@ -1,0 +1,54 @@
+[package]
+name = "windows-cumulative-updater"
+version = "0.1.0"
+edition = "2024"
+description = "当 Windows Update / ESU 不再推送累积更新时，从 Microsoft Update Catalog 自动下载并安装最新累积更新"
+license = "AGPL-3.0-only"
+
+[[bin]]
+name = "wcu"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = { version = "0.4.46", features = ["serde"] }
+clap = { version = "4.6.10", features = ["derive"] }
+hex = "0.4.3"
+indicatif = "0.18.6"
+regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "cookies", "gzip", "native-tls", "query", "system-proxy"] }
+scraper = "0.29.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2.0.21"
+tracing = "0.1.44"
+tracing-appender = "0.2.5"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_UpdateAgent", "Win32_Security_WinTrust", "Win32_Security_Cryptography", "Win32_Security", "Win32_System_Threading", "Win32_System_SystemInformation"] }
+winreg = "0.56.0"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# 单二进制 CLI 工具语境下，以下 pedantic 项噪音大于价值，有意关闭：
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+missing_docs_in_private_items = "allow"
+# Win32 FFI 互操作固有的模式：裸指针转换、借用转裸指针、退出码有/无符号转换：
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+borrow_as_ptr = "allow"
+ptr_as_ptr = "allow"
+ref_as_ptr = "allow"
+ptr_cast_constness = "allow"
+# 退出码与错误码的十六进制常量按 Win32 惯例不加数字分隔符：
+unreadable_literal = "allow"
+# CatalogSource 等 trait 实现方法无法移除 self 参数：
+unused_self = "allow"

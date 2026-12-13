@@ -4,9 +4,9 @@
 
 **当 Windows Update / ESU 不再推送更新时，自动从 Microsoft Update Catalog 下载并安装最新的 Windows 累积更新。**
 
-> Status: early development. The design below describes what this project aims to do; it is not a finished release yet.
+> Status: v1 core pipeline implemented and verified on a real Windows 10 22H2 machine (detect → search → download → verify). Install uses `wusa.exe /quiet /norestart`; scheduled runs are planned for a later release.
 >
-> 状态：早期开发中。以下内容是本项目的目标设计，还不是可直接使用的正式版本。
+> 状态：v1 主流程已实现并在真实 Windows 10 22H2 机器上验证（检测 → 查找 → 下载 → 校验）。安装使用 `wusa.exe /quiet /norestart`；定时任务将在后续版本提供。
 
 ## Why / 为什么做这个
 
@@ -96,13 +96,54 @@ Because this tool runs with administrator rights and installs system updates, sa
 
 ## Roadmap / 路线图
 
-- [ ] Detect Windows version / build / architecture
-- [ ] Resolve the latest cumulative update KB for the detected version
-- [ ] Download the matching `.msu` from Microsoft Update Catalog
-- [ ] Signature + hash verification
-- [ ] Silent install with logging and check-only mode
+- [x] Detect Windows version / build / architecture
+- [x] Resolve the latest cumulative update KB for the detected version
+- [x] Download the matching `.msu` from Microsoft Update Catalog
+- [x] Signature + hash verification
+- [x] Silent install with logging and check-only mode
 - [ ] Scheduled monthly runs
 - [ ] Support for additional Windows versions
+
+## Usage / 使用
+
+Requires Windows 10 22H2. `install` additionally requires an elevated (administrator) terminal.
+
+需要 Windows 10 22H2。`install` 需要以管理员身份运行的终端。
+
+```text
+wcu check                 # 只检查：本机版本 vs Catalog 最新累积更新，不改动系统
+wcu list                  # 列出 Catalog 上匹配本机的候选更新
+wcu download [--kb N]     # 下载并校验最新（或指定）累积更新，不安装
+wcu install [--kb N]      # 下载（若需要）并静默安装；需要管理员权限；永不自动重启
+```
+
+Global flags / 全局参数：
+
+```text
+--source auto|com|http    # Catalog 数据来源；auto = WUA COM API 优先，失败自动回退网页抓取
+--allow-preview           # 允许 Preview（"C"版）更新，默认只选安全 "B" 版
+--connections N           # 并行下载线程数（默认 8，实际封顶 8）；按 HTTP Range 分段并行下载
+-v, --verbose             # 详细日志
+```
+
+Downloads are segmented (aria2-style, implemented natively in Rust): the file is split
+into up to 8 ranges downloaded in parallel, each range resumes independently after a
+connection drop, and per-range progress is persisted in `<KB>.msu.meta`. The final file
+is hashed (SHA256) as a whole before installation.
+
+下载为多线程分段式（aria2 思路，纯 Rust 原生实现）：文件按 HTTP Range 切成至多 8 段并行下载，
+每段断流后独立续传，段进度持久化在 `<KB>.msu.meta`；下载完成后对整个文件重算 SHA256 再进入安装校验。
+
+Data is stored under `%LOCALAPPDATA%\WindowsCumulativeUpdater\`（下载缓存、日志、state.json）.
+
+### Development / 开发
+
+```text
+cargo build
+cargo test
+cargo clippy --all-targets --locked -- -D warnings
+cargo fmt --all --check
+```
 
 ## FAQ
 
@@ -132,4 +173,4 @@ This is an unofficial, community project. Installing cumulative updates changes 
 
 ## License / 许可证
 
-GNU Affero General Public License v3.0
+GNU Affero General Public License v3.0（AGPL-3.0）。See [LICENSE](LICENSE).
