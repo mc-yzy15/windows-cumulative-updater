@@ -16,7 +16,8 @@ use crate::Result;
 use crate::version_map::VersionTarget;
 
 /// 处理器架构（与 Catalog 标题中的写法一一对应）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Arch {
     /// x86（32 位）。
     X86,
@@ -48,7 +49,7 @@ impl Arch {
 }
 
 /// 一条 Catalog 更新条目。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct CatalogEntry {
     /// Catalog GUID（与 WUA 的 `UpdateID` 相同）。
     pub update_id: String,

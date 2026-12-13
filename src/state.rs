@@ -20,6 +20,20 @@ pub struct VerifiedHash {
     pub verified_at: String,
 }
 
+/// GUI 界面的持久化设置（对应 CLI 全局参数）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct GuiSettings {
+    /// Catalog 数据来源："auto" / "com" / "http"。
+    #[serde(default)]
+    pub source: Option<String>,
+    /// 并行下载连接数（实际分段封顶 8）。
+    #[serde(default)]
+    pub connections: Option<usize>,
+    /// 是否允许 Preview（"C"版）更新。
+    #[serde(default)]
+    pub allow_preview: Option<bool>,
+}
+
 /// 应用本地状态。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct State {
@@ -31,6 +45,9 @@ pub struct State {
     /// KB 号 → 已验证哈希。
     #[serde(default)]
     pub verified_hashes: HashMap<String, VerifiedHash>,
+    /// GUI 设置（CLI 不使用）。
+    #[serde(default)]
+    pub settings: GuiSettings,
 }
 
 impl State {

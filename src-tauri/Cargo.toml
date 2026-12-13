@@ -1,0 +1,32 @@
+[package]
+name = "wcu-app"
+version = "0.1.0"
+edition = "2024"
+description = "wcu 累积更新助手 — 桌面 GUI（Tauri 2 壳，复用 windows-cumulative-updater 核心库）"
+license = "AGPL-3.0-only"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+chrono = { version = "0.4.46", features = ["serde"] }
+windows-cumulative-updater = { path = ".." }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# GUI 壳语境下，以下 pedantic 项噪音大于价值，有意关闭：
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+unused_self = "allow"
+# json! 组装与进度计算里的数值转换、窗口句柄裸指针转换：
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"

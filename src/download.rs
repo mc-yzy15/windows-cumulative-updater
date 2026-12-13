@@ -11,13 +11,14 @@
 //! 4. 全部段完成后对整个文件重算 SHA256，再改名就位；
 //! 5. 服务器不支持 Range 时回退单流下载（同样带重试）。
 
+use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use indicatif::{ProgressBar, ProgressStyle};
 use regex::Regex;
@@ -39,11 +40,180 @@ const MAX_BACKOFF_MS: u64 = 15_000;
 const CHUNK_SIZE: usize = 256 * 1024;
 
 /// 下载结果。
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct DownloadResult {
     pub path: PathBuf,
     pub sha256: String,
     pub size_bytes: u64,
+}
+
+/// GUI 侧消费的下载进度快照（Tauri 事件负载）。
+#[derive(Debug, Clone, Serialize)]
+pub struct ProgressSnapshot {
+    pub kb: u32,
+    pub total_bytes: u64,
+    pub downloaded_bytes: u64,
+    pub overall_pct: f64,
+    pub speed_bps: f64,
+    /// 本次是否从 `.msu.meta` 断点续传。
+    pub resumed: bool,
+    pub segments: Vec<SegmentSnapshot>,
+}
+
+/// 单个分段的进度快照。
+#[derive(Debug, Clone, Serialize)]
+pub struct SegmentSnapshot {
+    pub index: usize,
+    pub done: u64,
+    pub len: u64,
+    pub finished: bool,
+}
+
+/// 进度回调：GUI 把快照推给前端事件循环。
+pub type ProgressCallback = Arc<dyn Fn(&ProgressSnapshot) + Send + Sync>;
+
+/// GUI 回调的节流间隔（前端重绘频率足够，事件洪峰会被吸收）。
+const GUI_EMIT_INTERVAL: Duration = Duration::from_millis(120);
+
+/// 下载进度上报目标：CLI 画 indicatif 进度条，GUI 走回调（120 ms 节流）。
+pub struct ProgressReporter {
+    kb: u32,
+    /// CLI 模式的进度条；在 `begin` 拿到实际总长后创建。
+    tui: Option<ProgressBar>,
+    /// GUI 模式的回调。
+    cb: Option<ProgressCallback>,
+    total: AtomicU64,
+    resumed: AtomicBool,
+    started: Instant,
+    /// (段号, 段长)，与传入的 segments 顺序一致。
+    seg_meta: Mutex<Vec<(usize, u64)>>,
+    /// 段号 → 已就位字节（由各分段 worker 更新）。
+    seg_done: Mutex<HashMap<usize, u64>>,
+    last_emit: Mutex<Option<Instant>>,
+}
+
+impl ProgressReporter {
+    /// CLI 模式：进度条延迟到 `begin`（总长未知前无法建条）。
+    pub fn tui(kb: u32) -> Self {
+        Self {
+            kb,
+            tui: None,
+            cb: None,
+            total: AtomicU64::new(0),
+            resumed: AtomicBool::new(false),
+            started: Instant::now(),
+            seg_meta: Mutex::new(Vec::new()),
+            seg_done: Mutex::new(HashMap::new()),
+            last_emit: Mutex::new(None),
+        }
+    }
+
+    /// GUI 模式：快照经 `callback` 推送。
+    pub fn gui(kb: u32, callback: ProgressCallback) -> Self {
+        Self {
+            cb: Some(callback),
+            ..Self::tui(kb)
+        }
+    }
+
+    /// 拿到总长与初始分段状态（含断点续传的既有进度）后调用。
+    fn begin(&mut self, total: u64, resumed: bool, segments: &[SegmentState]) {
+        self.total.store(total, Ordering::Relaxed);
+        self.resumed.store(resumed, Ordering::Relaxed);
+        let downloaded = segments.iter().map(|s| s.done).sum();
+        {
+            let mut meta = self.seg_meta.lock().unwrap_or_else(|p| p.into_inner());
+            *meta = segments.iter().map(|s| (s.index, s.len())).collect();
+            let mut done = self.seg_done.lock().unwrap_or_else(|p| p.into_inner());
+            for s in segments {
+                if s.done > 0 {
+                    done.insert(s.index, s.done);
+                }
+            }
+        }
+        if let Some(cb) = &self.cb {
+            cb(&self.snapshot(downloaded));
+        } else {
+            let pb = make_progress_bar(Some(total), self.kb);
+            pb.set_position(downloaded);
+            self.tui = Some(pb);
+        }
+        *self.last_emit.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
+    }
+
+    /// 分段 worker 的进度更新（每 chunk 一次；GUI 模式节流）。
+    fn tick(&self, progress: &AtomicU64, seg_index: usize, seg_done: u64) {
+        let downloaded = progress.load(Ordering::Relaxed);
+        if let Some(pb) = &self.tui {
+            pb.set_position(downloaded);
+            return;
+        }
+        if self.cb.is_some() {
+            self.seg_done
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .insert(seg_index, seg_done);
+            let throttle = self
+                .last_emit
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .is_some_and(|t| t.elapsed() < GUI_EMIT_INTERVAL);
+            if !throttle {
+                *self.last_emit.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
+                self.emit_force(downloaded);
+            }
+        }
+    }
+
+    /// 下载收尾：CLI 清除进度条，GUI 推一次无节流的终态快照。
+    fn finish(&self) {
+        if let Some(pb) = &self.tui {
+            pb.finish_and_clear();
+        }
+        if self.cb.is_some() {
+            self.emit_force(self.total.load(Ordering::Relaxed));
+        }
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn snapshot(&self, downloaded: u64) -> ProgressSnapshot {
+        let total = self.total.load(Ordering::Relaxed);
+        let meta = self.seg_meta.lock().unwrap_or_else(|p| p.into_inner());
+        let done = self.seg_done.lock().unwrap_or_else(|p| p.into_inner());
+        let segments = meta
+            .iter()
+            .map(|(index, len)| {
+                let d = done.get(index).copied().unwrap_or(0);
+                SegmentSnapshot {
+                    index: *index,
+                    done: d,
+                    len: *len,
+                    finished: d >= *len,
+                }
+            })
+            .collect();
+        let pct = if total > 0 {
+            (downloaded as f64 / total as f64) * 100.0
+        } else {
+            0.0
+        };
+        let secs = self.started.elapsed().as_secs_f64().max(0.001);
+        ProgressSnapshot {
+            kb: self.kb,
+            total_bytes: total,
+            downloaded_bytes: downloaded,
+            overall_pct: pct.clamp(0.0, 100.0),
+            speed_bps: downloaded as f64 / secs,
+            resumed: self.resumed.load(Ordering::Relaxed),
+            segments,
+        }
+    }
+
+    fn emit_force(&self, downloaded: u64) {
+        if let Some(cb) = &self.cb {
+            cb(&self.snapshot(downloaded));
+        }
+    }
 }
 
 /// 单个分段的进度（`end` 为闭区间末字节偏移）。
@@ -136,17 +306,44 @@ fn build_download_client() -> Result<reqwest::blocking::Client> {
     Ok(client)
 }
 
-/// 下载条目对应的安装包并校验大小；多个候选直链依次尝试。
+/// 下载条目对应的安装包并校验大小；多个候选直链依次尝试。CLI 用：画 indicatif 进度条。
 pub fn download_msu(
     entry: &CatalogEntry,
     urls: &[String],
     dest_dir: &Path,
     connections: usize,
 ) -> Result<DownloadResult> {
+    download_msu_report(entry, urls, dest_dir, connections, &ProgressReporter::tui(entry.kb))
+}
+
+/// 同 [`download_msu`]，但进度经回调推给调用方（GUI 用，无终端进度条）。
+pub fn download_msu_with_report(
+    entry: &CatalogEntry,
+    urls: &[String],
+    dest_dir: &Path,
+    connections: usize,
+    callback: ProgressCallback,
+) -> Result<DownloadResult> {
+    download_msu_report(
+        entry,
+        urls,
+        dest_dir,
+        connections,
+        &ProgressReporter::gui(entry.kb, callback),
+    )
+}
+
+fn download_msu_report(
+    entry: &CatalogEntry,
+    urls: &[String],
+    dest_dir: &Path,
+    connections: usize,
+    report: &ProgressReporter,
+) -> Result<DownloadResult> {
     std::fs::create_dir_all(dest_dir)?;
     let mut last_err: Option<Error> = None;
     for url in urls {
-        match download_one(url, entry, dest_dir, connections) {
+        match download_one(url, entry, dest_dir, connections, report) {
             Ok(r) => return Ok(r),
             Err(e) => {
                 tracing::warn!("下载失败 {url}: {e}");
@@ -162,6 +359,7 @@ fn download_one(
     entry: &CatalogEntry,
     dest_dir: &Path,
     connections: usize,
+    report: &ProgressReporter,
 ) -> Result<DownloadResult> {
     let url = normalize_url(url_str)?;
     let client = Arc::new(build_download_client()?);
@@ -170,7 +368,9 @@ fn download_one(
     let meta_path = dest.with_extension("msu.meta");
 
     // 已有有效 meta（同一 URL）→ 直接续传分段；否则先探测 Range 支持
-    let (total, mut segments) = match load_meta(&meta_path, url.as_str()) {
+    let meta = load_meta(&meta_path, url.as_str());
+    let resumed = meta.is_some();
+    let (total, mut segments) = match meta {
         Some(meta) => (meta.total, meta.segments),
         None => match probe_range_support(&client, &url)? {
             RangeSupport::Supported { total } => (total, split_segments(total, connections)),
@@ -199,16 +399,15 @@ fn download_one(
     }
 
     let progress = AtomicU64::new(segments.iter().map(|s| s.done).sum());
-    let pb = make_progress_bar(Some(total), entry.kb);
-    pb.set_position(progress.load(Ordering::Relaxed));
+    report.begin(total, resumed, &segments);
 
     tracing::info!(
         "分段下载: {} 段 × {} 线程，共 {total} 字节",
         segments.len(),
         connections
     );
-    run_segments_concurrently(&client, &url, &part, &mut segments, &progress, &pb);
-    pb.finish_and_clear();
+    run_segments_concurrently(&client, &url, &part, &mut segments, &progress, report);
+    report.finish();
 
     let incomplete = segments.iter().filter(|s| !s.is_complete()).count();
     if incomplete > 0 {
@@ -304,13 +503,13 @@ fn run_segments_concurrently(
     part: &Path,
     segments: &mut [SegmentState],
     progress: &AtomicU64,
-    pb: &ProgressBar,
+    report: &ProgressReporter,
 ) {
     thread::scope(|scope| {
         for seg in segments.iter_mut().filter(|s| !s.is_complete()) {
             let client = Arc::clone(client);
             scope.spawn(move || {
-                if let Err(e) = download_segment(&client, url, part, seg, progress, pb) {
+                if let Err(e) = download_segment(&client, url, part, seg, progress, report) {
                     tracing::warn!("分段 {} 最终失败: {e}", seg.index);
                 }
             });
@@ -325,13 +524,13 @@ fn download_segment(
     part: &Path,
     seg: &mut SegmentState,
     progress: &AtomicU64,
-    pb: &ProgressBar,
+    report: &ProgressReporter,
 ) -> Result<()> {
     for attempt in 1..=SEGMENT_ATTEMPTS {
         if seg.is_complete() {
             return Ok(());
         }
-        let Err(e) = stream_segment(client, url, part, seg, progress, pb) else {
+        let Err(e) = stream_segment(client, url, part, seg, progress, report) else {
             return Ok(());
         };
         tracing::debug!(
@@ -359,7 +558,7 @@ fn stream_segment(
     part: &Path,
     seg: &mut SegmentState,
     progress: &AtomicU64,
-    pb: &ProgressBar,
+    report: &ProgressReporter,
 ) -> Result<()> {
     let offset = seg.start + seg.done;
     let range = format!("bytes={offset}-{}", seg.end);
@@ -387,7 +586,7 @@ fn stream_segment(
         file.write_all(&chunk[..n])?;
         seg.done += n as u64;
         progress.fetch_add(n as u64, Ordering::Relaxed);
-        pb.set_position(progress.load(Ordering::Relaxed));
+        report.tick(progress, seg.index, seg.done);
     }
     file.flush()?;
     let expected = seg.end - offset + 1;

@@ -27,7 +27,7 @@ use crate::state::State;
 use crate::{Error, Result};
 
 /// 校验结果。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Verification {
     pub sha256: String,
     pub signer: String,

@@ -27,3 +27,5 @@ rustc-ice-*.txt
 .agents/**
 .claude/**
 .zcode/**
+# Tauri 生成的 schema 与构建中间物
+src-tauri/gen/

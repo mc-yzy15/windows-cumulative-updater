@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "主窗口默认能力：核心事件与自有 command",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

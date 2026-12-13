@@ -6,7 +6,7 @@
 use crate::{Error, Result};
 
 /// 一个受支持版本的目标描述。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct VersionTarget {
     /// 注册表 `DisplayVersion`，如 `"22H2"`。
     pub display_version: &'static str,

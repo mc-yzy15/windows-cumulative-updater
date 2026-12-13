@@ -10,7 +10,7 @@ use crate::catalog::{Arch, CatalogEntry, SearchCriteria};
 use crate::version_map::VersionTarget;
 
 /// 从标题中解析出的信息。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ParsedTitle {
     /// 标题前缀 “YYYY-MM” 中的年份与月份。
     pub year: i32,

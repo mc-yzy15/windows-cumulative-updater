@@ -14,7 +14,7 @@ use crate::catalog::Arch;
 use crate::{Error, Result};
 
 /// 本机系统关键信息。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct SystemInfo {
     /// 注册表 `DisplayVersion`，如 `"22H2"`。
     pub display_version: String,

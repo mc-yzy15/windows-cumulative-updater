@@ -1,0 +1,31 @@
+name: Release
+
+# 打 tag（如 v0.2.0）时构建并发布 Windows 便携 exe 到 GitHub Release
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: 构建发布版（CLI + GUI 壳）
+        run: cargo build --release
+      - name: 收集产物
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          cp target/release/wcu.exe dist-release/wcu-cli-${GITHUB_REF_NAME}.exe
+          cp target/release/wcu-app.exe dist-release/wcu-gui-${GITHUB_REF_NAME}-portable.exe
+          ls dist-release
+      - name: 发布到 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-release/*
+          generate_release_notes: true

@@ -5,6 +5,10 @@ edition = "2024"
 description = "当 Windows Update / ESU 不再推送累积更新时，从 Microsoft Update Catalog 自动下载并安装最新累积更新"
 license = "AGPL-3.0-only"
 
+[workspace]
+# GUI 壳（Tauri 2）作为独立 crate 复用本核心库；编译统一在 CI 执行
+members = ["src-tauri"]
+
 [[bin]]
 name = "wcu"
 path = "src/main.rs"

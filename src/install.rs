@@ -8,7 +8,7 @@ use std::process::Command;
 use crate::{Error, Result};
 
 /// 安装结果。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum InstallOutcome {
     /// 安装成功。
     Installed,

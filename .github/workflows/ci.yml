@@ -7,7 +7,7 @@ on:
 
 jobs:
   check:
-    # 本 crate 只在 Windows 上可编译（Win32 API / wusa.exe）
+    # 本项目只编译 Windows 目标（Win32 API / wusa.exe / WebView2 壳）
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,8 +18,16 @@ jobs:
       - name: 格式检查
         run: cargo fmt --all --check
       - name: Clippy（警告视为错误）
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
       - name: 测试
-        run: cargo test --locked
-      - name: 构建
-        run: cargo build --release --locked
+        run: cargo test
+      - name: 构建（CLI + GUI 壳）
+        run: cargo build --release
+      - name: 归档构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: wcu-exe
+          path: |
+            target/release/wcu.exe
+            target/release/wcu-app.exe
+          if-no-files-found: error
