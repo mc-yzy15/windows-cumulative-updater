@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>wcu 累积更新助手 — 设计无限画布</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #111110;
+    --bg-subtle: #191918;
+    --surface: #1e1e1d;
+    --surface-raised: #252524;
+    --border: rgba(255,255,255,0.06);
+    --border-hover: rgba(255,255,255,0.12);
+    --accent: #c89b6c;
+    --accent-dim: rgba(200,155,108,0.15);
+    --text: #e8e6e3;
+    --text-secondary: rgba(232,230,227,0.6);
+    --text-tertiary: rgba(232,230,227,0.32);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.35), 0 2px 6px rgba(0,0,0,0.25);
+    --shadow-lg: 0 12px 40px rgba(0,0,0,0.45), 0 4px 12px rgba(0,0,0,0.3);
+    --shadow-drag: 0 20px 60px rgba(0,0,0,0.5), 0 0 0 1.5px var(--accent);
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-xl: 20px;
+    --font-sans: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font-mono: "SF Mono", "Fira Code", "JetBrains Mono", "Cascadia Code", monospace;
+    --note-bg: #2a2520;
+    --note-border: rgba(200,155,108,0.2);
+    --transition-fast: 120ms cubic-bezier(0.25, 0.1, 0.25, 1);
+    --transition-normal: 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: var(--font-sans);
+    color: var(--text);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* grain overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 512px 512px;
+    mix-blend-mode: overlay;
+  }
+
+  /* ===== canvas viewport ===== */
+  .canvas-viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    cursor: grab;
+  }
+  .canvas-viewport.panning { cursor: grabbing; }
+
+  .canvas-world {
+    position: absolute;
+    left: 0; top: 0;
+    width: 20000px; height: 20000px;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  /* ===== dot grid ===== */
+  .canvas-viewport {
+    --grid-color: rgba(255,255,255,0.04);
+  }
+
+  /* ===== draggable elements ===== */
+  .canvas-el {
+    position: absolute;
+    cursor: grab;
+    transition: box-shadow var(--transition-normal), transform var(--transition-fast);
+  }
+  .canvas-el:hover { z-index: 10; }
+  .canvas-el.dragging {
+    cursor: grabbing;
+    z-index: 999;
+    box-shadow: var(--shadow-drag) !important;
+    transform: scale(1.01);
+    transition: none;
+  }
+
+  /* ===== section header ===== */
+  .section-header {
+    position: absolute;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    white-space: nowrap;
+  }
+  .section-header .section-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    opacity: 0.8;
+  }
+  .section-header .section-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+  .section-header .section-line {
+    flex: none;
+    width: 48px;
+    height: 1px;
+    background: linear-gradient(90deg, var(--accent) 0%, transparent 100%);
+    opacity: 0.3;
+  }
+
+  /* ===== title ===== */
+  .canvas-title {
+    position: absolute;
+    pointer-events: none;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    color: var(--text);
+  }
+
+  /* ===== text block ===== */
+  .canvas-text {
+    position: absolute;
+    line-height: 1.7;
+    letter-spacing: 0.005em;
+    color: var(--text-secondary);
+    min-width: 200px;
+    max-width: 560px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* ===== tag ===== */
+  .canvas-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: border-color var(--transition-fast), background var(--transition-fast);
+    white-space: nowrap;
+  }
+  .canvas-tag:hover {
+    border-color: var(--border-hover);
+    background: var(--surface-raised);
+  }
+  .canvas-tag .tag-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+
+  /* ===== context card ===== */
+  .context-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    min-width: 220px;
+    transition: border-color var(--transition-normal), box-shadow var(--transition-normal);
+  }
+  .context-card:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--shadow-md);
+  }
+  .context-card .card-head {
+    padding: 16px 20px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .context-card .card-head .head-indicator {
+    width: 3px;
+    height: 16px;
+    border-radius: 2px;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+  .context-card .card-head h3 {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--text);
+  }
+  .context-card .card-content {
+    padding: 0 20px 20px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+  }
+  .context-card .card-content ul {
+    list-style: none;
+    padding: 0;
+  }
+  .context-card .card-content li {
+    padding: 4px 0;
+    padding-left: 12px;
+    position: relative;
+  }
+  .context-card .card-content li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 11px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+  }
+
+  /* ===== design system card ===== */
+  .ds-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    transition: border-color var(--transition-normal), box-shadow var(--transition-normal);
+  }
+  .ds-card:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--shadow-md);
+  }
+  .ds-card .ds-head {
+    padding: 16px 20px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+  .ds-card .ds-body {
+    padding: 0 20px 20px;
+  }
+
+  /* color type */
+  .ds-card .color-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+    gap: 8px;
+  }
+  .ds-card .color-chip {
+    aspect-ratio: 1;
+    border-radius: var(--radius-sm);
+    position: relative;
+    transition: transform var(--transition-fast);
+  }
+  .ds-card .color-chip:hover { transform: scale(1.08); }
+  .ds-card .color-chip .chip-label {
+    position: absolute;
+    bottom: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+
+  /* typography type */
+  .ds-card .type-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ds-card .type-row {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+  }
+  .ds-card .type-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-tertiary);
+    min-width: 36px;
+    flex-shrink: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .ds-card .type-sample {
+    color: var(--text);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ===== color swatch (standalone) ===== */
+  .color-swatch-group {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 20px;
+  }
+  .swatch-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .swatch-circle {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255,255,255,0.08);
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+  }
+  .swatch-circle:hover {
+    transform: scale(1.1);
+    box-shadow: var(--shadow-md);
+  }
+  .swatch-name {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-align: center;
+  }
+  .swatch-hex {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-tertiary);
+    text-align: center;
+  }
+
+  /* ===== type sample (standalone) ===== */
+  .type-sample-group {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 400px;
+  }
+  .type-sample-row {
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+  }
+  .type-sample-meta {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-tertiary);
+    min-width: 48px;
+    flex-shrink: 0;
+    letter-spacing: 0.04em;
+  }
+  .type-sample-text {
+    color: var(--text);
+    line-height: 1.25;
+  }
+
+  /* ===== note (sticky) ===== */
+  .canvas-note {
+    background: var(--note-bg);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+    min-width: 200px;
+    max-width: 300px;
+    box-shadow: var(--shadow-sm);
+    transition: box-shadow var(--transition-normal), transform var(--transition-fast);
+  }
+  .canvas-note:hover {
+    box-shadow: var(--shadow-md);
+  }
+  .canvas-note .note-tag {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
+    opacity: 0.7;
+    margin-bottom: 8px;
+  }
+  .canvas-note .note-body {
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--text-secondary);
+  }
+
+  /* ===== design page ===== */
+  .design-page {
+    background: #fff;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+    transition: box-shadow var(--transition-normal);
+  }
+  .design-page:hover {
+    box-shadow: 0 16px 56px rgba(0,0,0,0.5), 0 6px 16px rgba(0,0,0,0.35);
+  }
+  .design-page .page-content {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+  .page-label {
+    position: absolute;
+    bottom: -32px;
+    left: 0;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .page-label .label-num {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent);
+    opacity: 0.6;
+  }
+
+  /* ===== diagram ===== */
+  .canvas-diagram {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .canvas-diagram .diagram-content {
+    width: 100%;
+    height: 100%;
+    padding: 20px;
+  }
+
+  /* ===== zoom controls ===== */
+  .zoom-controls {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    z-index: 100;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+  }
+  .zoom-btn {
+    width: 36px; height: 36px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 15px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background var(--transition-fast), color var(--transition-fast);
+  }
+  .zoom-btn:hover {
+    background: rgba(255,255,255,0.06);
+    color: var(--text);
+  }
+  .zoom-btn:active {
+    background: rgba(255,255,255,0.03);
+  }
+  .zoom-label {
+    min-width: 50px; height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-tertiary);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+
+  /* ===== coord indicator ===== */
+  .coord-indicator {
+    position: fixed;
+    bottom: 28px; left: 24px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    color: var(--text-tertiary);
+    z-index: 100;
+    padding: 4px 10px;
+    background: rgba(17,17,16,0.85);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* ===== keyboard hint ===== */
+  .kbd-hint {
+    position: fixed;
+    top: 20px; right: 24px;
+    z-index: 100;
+    font-size: 10px;
+    color: var(--text-tertiary);
+    display: flex;
+    gap: 12px;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+  }
+  .canvas-viewport:hover ~ .kbd-hint { opacity: 1; }
+  .kbd-hint kbd {
+    font-family: var(--font-mono);
+    padding: 2px 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 10px;
+  }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="canvas-viewport" id="viewport">
+  <div class="canvas-world" id="world"></div>
+</div>
+
+<div class="zoom-controls">
+  <button class="zoom-btn" id="zoomOut" aria-label="">&#8722;</button>
+  <div class="zoom-label" id="zoomLabel">100%</div>
+  <button class="zoom-btn" id="zoomIn" aria-label="">+</button>
+  <button class="zoom-btn" id="zoomReset" title="" aria-label="">&#8962;</button>
+</div>
+
+<div class="coord-indicator" id="coordIndicator">0, 0</div>
+
+<div class="kbd-hint" id="kbdHint"></div>
+
+<script>
+(() => {
+  // ═══════════════════════════════════════════════════════════
+  // LOCALIZE: instantiating agent MUST translate every value in
+  // UI_STRINGS to the user's conversation language. Machine fields
+  // (id/class/data-*) remain English.
+  // ═══════════════════════════════════════════════════════════
+  const UI_STRINGS = {
+    projectDescription: '当 Windows Update / ESU 不再推送每月累积更新时，从 Microsoft Update Catalog 自动完成 检测 → 搜索 → 下载 → 校验 → 静默安装。\n本画布为 CLI 工具 wcu 的桌面前端界面设计，覆盖全部六个视图与五种界面状态。',
+    tags: ['六个核心视图', '暗色系统工具', 'Windows 10 22H2', '补丁星期二', '演示数据'],
+    contextCards: {
+      coreFeatures: { title: '六个核心视图', items: ['仪表盘 · 本机与最新更新状态', '候选更新 · Catalog 匹配列表', '下载与校验 · 8 段并行进度', '安装 · wusa 静默安装'] },
+      techHighlights: { title: '技术事实', items: ['多线程分段下载，每段独立续传', 'Authenticode 签名 + SHA256 双校验', 'state.json 记录已验证哈希', 'WUA COM 优先，失败回退网页抓取'] },
+      deliveryStandards: { title: '安全红线（不可妥协）', items: ['绝不自动重启，何时重启由你决定', '只从微软官方域名下载', '默认只装安全「B」版', '校验失败直接丢弃安装包'] },
+    },
+    notes: {
+      designPhilosophy: { tag: '设计立场', body: '「补丁星期二」的工程仪式感：Bahnschrift 的 DIN 骨架、等宽字体的 KB 号与哈希，是这套界面的视觉签名。' },
+      remark: { tag: '状态覆盖', body: '每个视图都渲染 填充 / 加载 / 空 / 错误 / 边缘 五种状态；错误一律给出原因与恢复动作。' },
+    },
+    typeSamples: {
+      heading: '本月更新状态',
+      subheading: '下载与校验',
+      bodyText: '正文：从微软官方 Update Catalog 下载匹配本机版本与架构的累积更新。',
+      caption: 'CAPTION · 全大写标签',
+    },
+    pages: {
+      home: { label: '仪表盘', heading: '本月更新状态', cta: '检查更新' },
+      discover: { label: '候选更新', todayPick: 'Catalog 匹配列表' },
+      cards: {
+        designSystemIntro: { title: 'KB5046700', desc: '2026-12 安全累积更新 · 1.03 GB · x64' },
+        colorTheory: { title: 'KB5044298', desc: '2026-11 安全累积更新 · 已安装' },
+        typographyRhythm: { title: 'KB5041585', desc: '2026-10 安全累积更新 · 历史候选' },
+      },
+      profile: { label: '设置', name: '全局选项', role: '来源 · 连接数 · Preview', items: ['Catalog 数据来源', '并行下载连接数', '数据目录'] },
+    },
+    docTitle: 'wcu 累积更新助手 — 设计无限画布',
+    zoom: { zoomIn: '放大', zoomOut: '缩小', reset: '重置视图' },
+    kbdHints: [['滚动', '平移'], ['Ctrl / ⌘ + 滚动', '缩放'], ['Ctrl / ⌘ + Z', '撤销布局']],
+    sections: { context: '01 项目背景', designSystem: '02 设计系统', deliverables: '03 页面设计稿' },
+    demoTitle: 'wcu 累积更新助手',
+    designSystemCards: {
+      colorTitle: '色板 · 中性灰蓝 + 单一 accent',
+      typographyTitle: '字体 · Windows 内置三件套',
+      componentsTitle: '组件',
+      swatchNames: ['Accent', '背景', '表面', '文字', '次级', '警示'],
+      typeMeta: { h1: 'Display', h2: 'H2', body: '正文', caption: '标签' },
+      componentSamples: { primary: '检查更新', secondary: '查看候选列表', inputPlaceholder: '搜索 KB 号…' },
+    },
+    hello: 'wcu',
+  };
+
+  // Chrome strings live in UI_STRINGS too — applied here so the static HTML
+  // above carries no visible copy at all (machine-checkable invariant).
+  document.title = UI_STRINGS.docTitle;
+  document.getElementById('zoomIn').setAttribute('aria-label', UI_STRINGS.zoom.zoomIn);
+  document.getElementById('zoomOut').setAttribute('aria-label', UI_STRINGS.zoom.zoomOut);
+  document.getElementById('zoomReset').setAttribute('aria-label', UI_STRINGS.zoom.reset);
+  document.getElementById('kbdHint').innerHTML = UI_STRINGS.kbdHints
+    .map(([keys, action]) => `<span><kbd>${keys}</kbd> ${action}</span>`)
+    .join('');
+
+  const viewport = document.getElementById('viewport');
+  const world = document.getElementById('world');
+  const zoomLabel = document.getElementById('zoomLabel');
+  const coordIndicator = document.getElementById('coordIndicator');
+
+  /* ===== canvas state ===== */
+  let panX = 0, panY = 0, zoom = 1;
+  const MIN_ZOOM = 0.05, MAX_ZOOM = 8;
+
+  function updateTransform() {
+    world.style.transform = `translate(${panX}px,${panY}px) scale(${zoom})`;
+    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+    updateGrid();
+  }
+
+  /* ===== dot grid ===== */
+  function updateGrid() {
+    const g = 40 * zoom;
+    const ox = panX % g, oy = panY % g;
+    viewport.style.backgroundImage = `radial-gradient(circle, var(--grid-color) 0.8px, transparent 0.8px)`;
+    viewport.style.backgroundSize = `${g}px ${g}px`;
+    viewport.style.backgroundPosition = `${ox}px ${oy}px`;
+  }
+
+  /* ===== panning ===== */
+  let isPanning = false, panSX, panSY;
+
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.target === viewport || e.target === world) {
+      isPanning = true;
+      panSX = e.clientX - panX;
+      panSY = e.clientY - panY;
+      viewport.classList.add('panning');
+      viewport.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    }
+  });
+  viewport.addEventListener('pointermove', (e) => {
+    if (!isPanning) return;
+    panX = e.clientX - panSX;
+    panY = e.clientY - panSY;
+    updateTransform();
+  });
+  viewport.addEventListener('pointerup', () => {
+    isPanning = false;
+    viewport.classList.remove('panning');
+  });
+
+  /* ===== wheel: trackpad scroll = pan, pinch/ctrl+scroll = zoom ===== */
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = viewport.getBoundingClientRect();
+
+    if (e.ctrlKey || e.metaKey) {
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const wx = (mx - panX) / zoom, wy = (my - panY) / zoom;
+      const factor = e.deltaY > 0 ? 0.95 : 1.05;
+      zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+      panX = mx - wx * zoom;
+      panY = my - wy * zoom;
+    } else {
+      const hasX = Math.abs(e.deltaX) > 0.5;
+      if (hasX || Math.abs(e.deltaX) > Math.abs(e.deltaY) * 0.3) {
+        panX -= e.deltaX;
+        panY -= e.deltaY;
+      } else {
+        const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+        const wx = (mx - panX) / zoom, wy = (my - panY) / zoom;
+        const factor = e.deltaY > 0 ? 0.95 : 1.05;
+        zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+        panX = mx - wx * zoom;
+        panY = my - wy * zoom;
+      }
+    }
+    updateTransform();
+  }, { passive: false });
+
+  /* ===== zoom buttons ===== */
+  function zoomAt(factor) {
+    const r = viewport.getBoundingClientRect();
+    const cx = r.width / 2, cy = r.height / 2;
+    const wx = (cx - panX) / zoom, wy = (cy - panY) / zoom;
+    zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+    panX = cx - wx * zoom;
+    panY = cy - wy * zoom;
+    updateTransform();
+  }
+  document.getElementById('zoomIn').onclick = () => zoomAt(1.25);
+  document.getElementById('zoomOut').onclick = () => zoomAt(0.8);
+  document.getElementById('zoomReset').onclick = () => { zoom = 1; panX = 0; panY = 0; updateTransform(); };
+  document.getElementById('zoomReset').title = UI_STRINGS.zoom.reset;
+
+  /* ===== coord indicator ===== */
+  viewport.addEventListener('pointermove', (e) => {
+    if (isPanning) return;
+    const r = viewport.getBoundingClientRect();
+    coordIndicator.textContent = `${Math.round((e.clientX - r.left - panX) / zoom)}, ${Math.round((e.clientY - r.top - panY) / zoom)}`;
+  });
+
+  /* ===== touch gestures ===== */
+  let lastPinchDist = null, lastPinchCenter = null;
+
+  viewport.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      const t0 = e.touches[0], t1 = e.touches[1];
+      lastPinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      lastPinchCenter = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  viewport.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 2) return;
+    e.preventDefault();
+    const t0 = e.touches[0], t1 = e.touches[1];
+    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    const center = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
+    if (lastPinchDist > 0) {
+      const r = viewport.getBoundingClientRect();
+      const mx = center.x - r.left, my = center.y - r.top;
+      const wx = (mx - panX) / zoom, wy = (my - panY) / zoom;
+      zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * Math.pow(dist / lastPinchDist, 0.6)));
+      panX = mx - wx * zoom;
+      panY = my - wy * zoom;
+    }
+    if (lastPinchCenter) {
+      panX += center.x - lastPinchCenter.x;
+      panY += center.y - lastPinchCenter.y;
+    }
+    lastPinchDist = dist;
+    lastPinchCenter = center;
+    updateTransform();
+  }, { passive: false });
+
+  viewport.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) { lastPinchDist = null; lastPinchCenter = null; }
+  });
+
+  /* ===== undo ===== */
+  const undoStack = [];
+  function saveUndo() {
+    const s = [];
+    world.querySelectorAll('.canvas-el').forEach(el => {
+      s.push({ id: el.id, left: el.style.left, top: el.style.top });
+    });
+    undoStack.push({ panX, panY, zoom, assets: s });
+    if (undoStack.length > 60) undoStack.shift();
+  }
+  function undo() {
+    if (!undoStack.length) return;
+    const st = undoStack.pop();
+    panX = st.panX; panY = st.panY; zoom = st.zoom;
+    st.assets.forEach(a => {
+      const el = document.getElementById(a.id);
+      if (el) { el.style.left = a.left; el.style.top = a.top; }
+    });
+    updateTransform();
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
+  });
+
+  /* ===== draggable ===== */
+  function makeDraggable(el) {
+    let dragging = false, sx, sy, ox, oy;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, [contenteditable]'))) return;
+      dragging = true;
+      el.classList.add('dragging');
+      saveUndo();
+      sx = e.clientX; sy = e.clientY;
+      ox = parseFloat(el.style.left); oy = parseFloat(el.style.top);
+      el.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      el.style.left = (ox + (e.clientX - sx) / zoom) + 'px';
+      el.style.top = (oy + (e.clientY - sy) / zoom) + 'px';
+    });
+    el.addEventListener('pointerup', () => {
+      if (dragging) { dragging = false; el.classList.remove('dragging'); }
+    });
+  }
+
+  /* ===== unique id ===== */
+  let _id = 0;
+  function uid(prefix) { return (prefix || 'el') + '-' + (++_id); }
+
+  /* ===== API: addSection ===== */
+  function addSection(rowY, label) {
+    const parts = label.split(' ');
+    const num = parts[0] || '';
+    const rest = parts.slice(1).join(' ');
+    const el = document.createElement('div');
+    el.className = 'section-header';
+    el.style.left = '60px';
+    el.style.top = rowY + 'px';
+    el.innerHTML = `<span class="section-line"></span><span class="section-num">${num}</span><span class="section-label">${rest}</span>`;
+    world.appendChild(el);
+    return rowY;
+  }
+
+  /* ===== API: addTitle ===== */
+  function addTitle(x, y, text, options = {}) {
+    const el = document.createElement('div');
+    el.className = 'canvas-title';
+    el.id = uid('title');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.fontSize = (options.fontSize || 48) + 'px';
+    if (options.fontWeight) el.style.fontWeight = options.fontWeight;
+    if (options.color) el.style.color = options.color;
+    if (options.maxWidth) el.style.maxWidth = options.maxWidth + 'px';
+    el.textContent = text;
+    world.appendChild(el);
+    return el;
+  }
+
+  /* ===== API: addText ===== */
+  function addText(x, y, text, options = {}) {
+    const el = document.createElement('div');
+    el.className = 'canvas-text canvas-el';
+    el.id = uid('text');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.fontSize = (options.fontSize || 14) + 'px';
+    if (options.color) el.style.color = options.color;
+    if (options.maxWidth) el.style.maxWidth = options.maxWidth + 'px';
+    el.textContent = text;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addTag ===== */
+  function addTag(x, y, label, options = {}) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('tag');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    const dotColor = options.color || 'var(--accent)';
+    el.innerHTML = `<div class="canvas-tag"><span class="tag-dot" style="background:${dotColor}"></span>${label}</div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addContextCard ===== */
+  function addContextCard(x, y, w, h, title, content) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('ctx');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = w + 'px';
+    if (h) el.style.height = h + 'px';
+    el.innerHTML = `<div class="context-card" style="width:100%;${h ? 'height:100%' : ''}">
+      <div class="card-head"><div class="head-indicator"></div><h3>${title}</h3></div>
+      <div class="card-content">${content}</div>
+    </div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addDesignSystemCard ===== */
+  function addDesignSystemCard(x, y, w, h, type, data) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('ds');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = w + 'px';
+    if (h) el.style.height = h + 'px';
+
+    let body = '';
+    if (type === 'color' && Array.isArray(data.colors)) {
+      body = `<div class="color-grid">${data.colors.map(c =>
+        `<div class="color-chip" style="background:${c.hex}"><span class="chip-label">${c.name || c.hex}</span></div>`
+      ).join('')}</div>`;
+    } else if (type === 'typography' && Array.isArray(data.samples)) {
+      body = `<div class="type-stack">${data.samples.map(s =>
+        `<div class="type-row"><span class="type-label">${s.label}</span><span class="type-sample" style="font-size:${s.size}px;font-weight:${s.weight || 400}">${s.text || 'Aa'}</span></div>`
+      ).join('')}</div>`;
+    } else if (typeof data.html === 'string') {
+      body = data.html;
+    }
+
+    el.innerHTML = `<div class="ds-card" style="width:100%;${h ? 'height:100%' : ''}">
+      <div class="ds-head">${data.title || type}</div>
+      <div class="ds-body">${body}</div>
+    </div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addColorSwatch ===== */
+  function addColorSwatch(x, y, colors) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('swatch');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.innerHTML = `<div class="color-swatch-group">${colors.map(c =>
+      `<div class="swatch-item">
+        <div class="swatch-circle" style="background:${c.hex}"></div>
+        <div class="swatch-name">${c.name || ''}</div>
+        <div class="swatch-hex">${c.hex}</div>
+      </div>`
+    ).join('')}</div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addTypeSample ===== */
+  function addTypeSample(x, y, samples) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('typesample');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.innerHTML = `<div class="type-sample-group">${samples.map(s =>
+      `<div class="type-sample-row">
+        <span class="type-sample-meta">${s.label}<br>${s.size}px</span>
+        <span class="type-sample-text" style="font-size:${s.size}px;font-weight:${s.weight || 400};${s.font ? 'font-family:' + s.font : ''}">${s.text || 'The quick brown fox'}</span>
+      </div>`
+    ).join('')}</div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addPage ===== */
+  let _pageNum = 0;
+  function addPage(x, y, w, h, label, htmlContent) {
+    _pageNum++;
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('page');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = w + 'px';
+    el.style.height = (h + 40) + 'px';
+    el.innerHTML = `<div class="design-page" style="width:${w}px;height:${h}px;">
+      <div class="page-content">${htmlContent}</div>
+    </div>
+    <div class="page-label"><span class="label-num">${String(_pageNum).padStart(2,'0')}</span>${label}</div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addNote ===== */
+  function addNote(x, y, tag, text) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('note');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.innerHTML = `<div class="canvas-note">
+      <div class="note-tag">${tag}</div>
+      <div class="note-body">${text}</div>
+    </div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addDiagram ===== */
+  function addDiagram(x, y, w, h, htmlContent) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('diagram');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+    el.innerHTML = `<div class="canvas-diagram" style="width:100%;height:100%;">
+      <div class="diagram-content">${htmlContent}</div>
+    </div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== Layout helpers (overlap prevention) ===== */
+  function below(el, gap) { if (gap === undefined) gap = 20; return parseFloat(el.style.top) + el.offsetHeight + gap; }
+  function rightOf(el, gap) { if (gap === undefined) gap = 20; return parseFloat(el.style.left) + el.offsetWidth + gap; }
+  function maxY(els, gap) { if (gap === undefined) gap = 20; return Math.max(...els.map(e => parseFloat(e.style.top) + e.offsetHeight)) + gap; }
+  function maxX(els, gap) { if (gap === undefined) gap = 20; return Math.max(...els.map(e => parseFloat(e.style.left) + e.offsetWidth)) + gap; }
+
+  /* ===== expose API ===== */
+  window.canvas = { addSection, addTitle, addText, addTag, addContextCard, addDesignSystemCard, addColorSwatch, addTypeSample, addPage, addNote, addDiagram, below, rightOf, maxY, maxX };
+
+  /* ===== demo scene ===== */
+  /* Layout rules:
+     - Vertical positioning uses below(el, gap) based on actual rendered height of the element above, no hardcoded Y
+     - Horizontal positioning uses rightOf(el, gap) or fixed X (fixed values are fine when element widths are known)
+     - Cross-row alignment uses maxY([all elements in that row], 80) to get the next row's starting Y
+     - Always save the return value of each add* call to a variable for later element references
+  */
+  function initDemo() {
+
+    /* ── Row 1: 项目背景 ───────────────────────── */
+    addSection(40, UI_STRINGS.sections.context);
+
+    const r1Title = addTitle(100, 90, UI_STRINGS.demoTitle, { fontSize: 52, fontWeight: 700 });
+    const r1Desc = addText(100, below(r1Title, 12), UI_STRINGS.projectDescription, { fontSize: 15, maxWidth: 520 });
+
+    const tagsY = below(r1Desc, 16);
+    const tag1 = addTag(100, tagsY, UI_STRINGS.tags[0]);
+    const tag2 = addTag(rightOf(tag1, 8), tagsY, UI_STRINGS.tags[1]);
+    const tag3 = addTag(rightOf(tag2, 8), tagsY, UI_STRINGS.tags[2]);
+    const tag4 = addTag(rightOf(tag3, 8), tagsY, UI_STRINGS.tags[3]);
+    addTag(rightOf(tag4, 8), tagsY, UI_STRINGS.tags[4]);
+
+    const pipeY = below(tag1, 30);
+    const pipe = addDiagram(100, pipeY, 780, 96, `
+      <div style="display:flex;align-items:center;justify-content:space-between;height:100%;padding:0 8px;">
+        ${[['检测','本机版本·构建·架构'],['搜索','WUA COM / HTTP'],['下载','8 段并行·续传'],['校验','SHA256 + 签名'],['安装','wusa /quiet /norestart']]
+          .map((s,i)=>`<div style="display:flex;flex-direction:column;align-items:center;gap:5px;flex:1;">
+            <div style="width:38px;height:38px;border-radius:9px;background:var(--accent-dim);border:1px solid rgba(200,155,108,.3);display:grid;place-items:center;color:var(--accent);font-family:var(--font-mono);font-size:14px;font-weight:700;">${i+1}</div>
+            <div style="font-size:13px;font-weight:600;color:var(--text);">${s[0]}</div>
+            <div style="font-size:12px;color:var(--text-tertiary);text-align:center;">${s[1]}</div>
+          </div>${i<4?'<div style="color:var(--text-tertiary);font-size:16px;margin:0 2px;transform:translateY(-10px);">→</div>':''}`).join('')}
+      </div>`);
+
+    const cardsY = below(pipe, 28);
+    const card1 = addContextCard(100, cardsY, 300, null, UI_STRINGS.contextCards.coreFeatures.title, '<ul><li>' + UI_STRINGS.contextCards.coreFeatures.items.join('</li><li>') + '</li></ul>');
+    const card2 = addContextCard(rightOf(card1, 20), cardsY, 300, null, UI_STRINGS.contextCards.techHighlights.title, '<ul><li>' + UI_STRINGS.contextCards.techHighlights.items.join('</li><li>') + '</li></ul>');
+    const card3 = addContextCard(rightOf(card2, 20), cardsY, 300, null, UI_STRINGS.contextCards.deliveryStandards.title, '<ul><li>' + UI_STRINGS.contextCards.deliveryStandards.items.join('</li><li>') + '</li></ul>');
+
+    const notesY = maxY([card1, card2, card3], 28);
+    const note1 = addNote(100, notesY, UI_STRINGS.notes.designPhilosophy.tag, UI_STRINGS.notes.designPhilosophy.body);
+    const note2 = addNote(rightOf(note1, 20), notesY, UI_STRINGS.notes.remark.tag, UI_STRINGS.notes.remark.body);
+
+    /* ── Row 2: 设计系统 ───────────────────────── */
+    const r2Start = maxY([card1, card2, card3, note1, note2], 80);
+    addSection(r2Start, UI_STRINGS.sections.designSystem);
+
+    const dsY = r2Start + 60;
+    const colorCard = addDesignSystemCard(100, dsY, 470, null, 'color', {
+      title: UI_STRINGS.designSystemCards.colorTitle,
+      html: `<div class="color-swatch-group" style="flex-wrap:wrap;gap:14px;">
+        <div class="swatch-item"><div class="swatch-circle" style="background:#45b3a2"></div><div class="swatch-name">Accent</div><div class="swatch-hex">#45b3a2</div></div>
+        <div class="swatch-item"><div class="swatch-circle" style="background:#141a22"></div><div class="swatch-name">背景</div><div class="swatch-hex">#141a22</div></div>
+        <div class="swatch-item"><div class="swatch-circle" style="background:#1a222d"></div><div class="swatch-name">表面</div><div class="swatch-hex">#1a222d</div></div>
+        <div class="swatch-item"><div class="swatch-circle" style="background:#e9edf1"></div><div class="swatch-name">文字</div><div class="swatch-hex">#e9edf1</div></div>
+        <div class="swatch-item"><div class="swatch-circle" style="background:#9fb0c0"></div><div class="swatch-name">次级</div><div class="swatch-hex">#9fb0c0</div></div>
+        <div class="swatch-item"><div class="swatch-circle" style="background:#e3b04b"></div><div class="swatch-name">警示</div><div class="swatch-hex">#e3b04b</div></div>
+        <div class="swatch-item"><div class="swatch-circle" style="background:#5bc08a"></div><div class="swatch-name">成功</div><div class="swatch-hex">#5bc08a</div></div>
+        <div class="swatch-item"><div class="swatch-circle" style="background:#e07b6a"></div><div class="swatch-name">错误</div><div class="swatch-hex">#e07b6a</div></div>
+      </div>`
+    });
+
+    const typeCard = addDesignSystemCard(rightOf(colorCard, 24), dsY, 430, null, 'typography', {
+      title: UI_STRINGS.designSystemCards.typographyTitle,
+      html: `<div class="type-sample-group">
+        <div class="type-sample-row"><span class="type-sample-meta">Display · Bahnschrift<br>30px / 700</span><span class="type-sample-text" style="font-size:30px;font-weight:700;font-family:Bahnschrift,'Segoe UI',sans-serif;">${UI_STRINGS.typeSamples.heading}</span></div>
+        <div class="type-sample-row"><span class="type-sample-meta">H2 · Bahnschrift<br>21px / 700</span><span class="type-sample-text" style="font-size:21px;font-weight:700;font-family:Bahnschrift,'Segoe UI',sans-serif;">${UI_STRINGS.typeSamples.subheading}</span></div>
+        <div class="type-sample-row"><span class="type-sample-meta">正文 · Segoe UI<br>14px / 400</span><span class="type-sample-text" style="font-size:14px;">${UI_STRINGS.typeSamples.bodyText}</span></div>
+        <div class="type-sample-row"><span class="type-sample-meta">等宽 · Cascadia Code<br>12px</span><span class="type-sample-text" style="font-size:12px;font-family:'Cascadia Code',Consolas,monospace;">KB5046700 · 19045.4029 · SHA256 3f2a…c812</span></div>
+        <div class="type-sample-row"><span class="type-sample-meta">标签 · 全大写<br>12px / +0.08em</span><span class="type-sample-text" style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;">${UI_STRINGS.typeSamples.caption}</span></div>
+      </div>`
+    });
+
+    const compCard = addDesignSystemCard(rightOf(typeCard, 24), dsY, 280, null, 'components', {
+      title: UI_STRINGS.designSystemCards.componentsTitle,
+      html: `<div style="display:flex;flex-direction:column;gap:12px;">
+        <button style="padding:9px 20px;border-radius:6px;border:1px solid #45b3a2;background:#45b3a2;color:#0c1216;font-size:13px;font-weight:600;cursor:pointer;">${UI_STRINGS.designSystemCards.componentSamples.primary}</button>
+        <button style="padding:9px 20px;border-radius:6px;border:1px solid rgba(255,255,255,.16);background:#1a222d;color:#e9edf1;font-size:13px;cursor:pointer;">${UI_STRINGS.designSystemCards.componentSamples.secondary}</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid rgba(91,192,138,.35);background:rgba(91,192,138,.12);color:#5bc08a;"><span style="width:5px;height:5px;border-radius:50%;background:#5bc08a;"></span>已安装</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid rgba(227,176,75,.35);background:rgba(227,176,75,.12);color:#e3b04b;"><span style="width:5px;height:5px;border-radius:50%;background:#e3b04b;"></span>待安装</span>
+        </div>
+        <div style="padding:9px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.08);background:#141a22;font-size:13px;color:#9fb0c0;font-family:'Cascadia Code',Consolas,monospace;">${UI_STRINGS.designSystemCards.componentSamples.inputPlaceholder}</div>
+      </div>`
+    });
+
+    /* ── Row 3: 页面设计稿 ───────────────────────── */
+    const r3Start = maxY([colorCard, typeCard, compCard], 80);
+    addSection(r3Start, UI_STRINGS.sections.deliverables);
+
+    const pagesY = r3Start + 60;
+    /* 页面缩略框架：标题栏 + 侧栏 + 内容 */
+    const NAV = ['仪表盘','候选更新','下载与校验','安装','历史与状态','设置'];
+    function miniPage(active, body){
+      return `<div style="width:100%;height:100%;background:#141a22;display:flex;flex-direction:column;font-family:'Segoe UI','Microsoft YaHei',sans-serif;color:#e9edf1;overflow:hidden;line-height:1.5;">
+        <div style="height:30px;flex:none;background:#1a222d;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:8px;padding:0 12px;flex:none;">
+          <span style="width:12px;height:12px;background:#45b3a2;border-radius:2px;display:inline-block;clip-path:polygon(0 0,55% 0,55% 45%,100% 45%,100% 100%,0 100%);"></span>
+          <span style="font-size:12px;font-weight:600;">wcu — 累积更新助手</span>
+          <span style="font-size:12px;color:#7d90a2;margin-left:auto;letter-spacing:.05em;">桌面原型 · 演示数据</span>
+        </div>
+        <div style="flex:1;display:flex;min-height:0;">
+          <div style="width:128px;flex:none;background:#1a222d;border-right:1px solid rgba(255,255,255,.08);padding:10px 8px;display:flex;flex-direction:column;gap:2px;">
+            ${NAV.map(n=>`<div style="padding:6px 9px;border-radius:5px;font-size:12px;${n===active?'background:rgba(69,179,162,.13);color:#5cc4b4;font-weight:600;':'color:#9fb0c0;'}">${n}</div>`).join('')}
+            <div style="margin-top:auto;font-size:12px;color:#7d90a2;padding:4px 9px;">Catalog 正常 · v0.1.0</div>
+          </div>
+          <div style="flex:1;padding:16px 18px;min-width:0;">${body}</div>        </div>
+      </div>`;
+    }
+    const cardBg='background:#1a222d;border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:12px 14px;';
+    const pill=(c,bg,bd,txt)=>`<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid ${bd};background:${bg};color:${c};white-space:nowrap;"><span style="width:5px;height:5px;border-radius:50%;background:${c};"></span>${txt}</span>`;
+    const fact=(k,v,mono)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid rgba(255,255,255,.08);font-size:12px;"><span style="color:#9fb0c0;">${k}</span><span style="${mono?'font-family:\'Cascadia Code\',Consolas,monospace;':''}">${v}</span></div>`;
+    const h1s='<div style="font-family:Bahnschrift,\'Segoe UI\',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.01em;">';
+
+    /* 01 仪表盘 */
+    const p1=miniPage('仪表盘',`
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px;">
+        <div><div style="font-size:12px;color:#7d90a2;letter-spacing:.08em;text-transform:uppercase;">概览 · 2026-12-13 · 星期日</div>${h1s}本月更新状态</div></div>
+        <span style="padding:7px 14px;border-radius:6px;background:#45b3a2;color:#0c1216;font-size:12px;font-weight:600;white-space:nowrap;">检查更新</span>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;border:1px solid rgba(227,176,75,.35);background:rgba(227,176,75,.12);border-radius:8px;padding:8px 12px;margin-bottom:12px;">
+        <span style="color:#e3b04b;font-size:13px;">▲</span>
+        <div style="flex:1;font-size:12px;color:#e3b04b;"><strong>有已安装的更新等待重启生效</strong><span style="color:#9fb0c0;"> — KB5044298 · wcu 不会自动重启</span></div>
+        <span style="padding:4px 10px;border-radius:5px;border:1px solid rgba(224,123,106,.5);color:#e07b6a;font-size:12px;">重启</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:12px;">
+        <div style="${cardBg}">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:12px;font-weight:600;">本机系统</span><span style="font-family:'Cascadia Code',Consolas,monospace;font-size:12px;color:#5cc4b4;background:rgba(69,179,162,.13);border:1px solid rgba(69,179,162,.3);border-radius:5px;padding:2px 8px;">build 19045.4029</span></div>
+          <div style="font-family:Bahnschrift,'Segoe UI',sans-serif;font-size:22px;font-weight:700;margin:8px 0 6px;">Windows 10 专业版 <span style="color:#9fb0c0;">22H2</span></div>
+          ${fact('架构','x64',1)}${fact('EditionID','Professional')}
+        </div>
+        <div style="${cardBg}">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:12px;font-weight:600;">最新安全累积更新</span>${pill('#e3b04b','rgba(227,176,75,.12)','rgba(227,176,75,.35)','待安装')}</div>
+          <div style="display:flex;align-items:baseline;gap:10px;margin:8px 0 4px;"><span style="font-family:'Cascadia Code',Consolas,monospace;font-size:19px;font-weight:700;">KB5046700</span><span style="font-size:12px;color:#9fb0c0;">1.03 GB · x64</span></div>
+          <div style="font-size:12px;color:#9fb0c0;">2026-12 补丁星期二 · 2026-12-08 发布</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px;">
+        <div style="${cardBg}"><div style="font-size:12px;color:#7d90a2;">上次检查</div><div style="font-family:'Cascadia Code',Consolas,monospace;font-size:13px;font-weight:600;margin-top:3px;">2026-12-13 09:41</div></div>
+        <div style="${cardBg}"><div style="font-size:12px;color:#7d90a2;">上次安装</div><div style="font-family:'Cascadia Code',Consolas,monospace;font-size:13px;font-weight:600;margin-top:3px;">KB5044298</div></div>
+        <div style="${cardBg};display:flex;align-items:center;gap:10px;"><div style="width:36px;height:36px;border-radius:7px;background:#45b3a2;color:#0c1216;display:grid;place-items:center;font-family:'Cascadia Code',Consolas,monospace;font-size:15px;font-weight:700;">08</div><div style="font-size:12px;color:#9fb0c0;">本月补丁星期二<br>12 月 · 已于 4 天前发布</div></div>
+      </div>`);
+
+    /* 02 候选更新 */
+    const p2=miniPage('候选更新',`
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px;">
+        <div><div style="font-size:12px;color:#7d90a2;letter-spacing:.08em;text-transform:uppercase;">Microsoft Update Catalog · 匹配 22H2 x64</div>${h1s}候选更新</div></div>
+        <span style="display:inline-flex;align-items:center;gap:8px;font-size:12px;"><span style="width:30px;height:16px;border-radius:999px;background:#45b3a2;position:relative;display:inline-block;"><span style="position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:#0c1216;"></span></span>允许 Preview（C 版）</span>
+      </div>
+      <div style="border:1px solid rgba(255,255,255,.08);border-radius:8px;background:#1a222d;overflow:hidden;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr style="color:#7d90a2;text-align:left;"><th style="padding:8px 12px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.16);">KB</th><th style="padding:8px 12px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.16);">年月</th><th style="padding:8px 12px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.16);">大小</th><th style="padding:8px 12px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.16);">分类</th><th style="padding:8px 12px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.16);">发布</th></tr></thead>
+          <tbody style="font-family:'Cascadia Code',Consolas,monospace;">
+            <tr style="background:rgba(69,179,162,.13);"><td style="padding:7px 12px;color:#5cc4b4;font-weight:700;">KB5046700 推荐</td><td style="padding:7px 12px;">2026-12</td><td style="padding:7px 12px;">1.03 GB</td><td style="padding:7px 12px;">Security</td><td style="padding:7px 12px;">12-08</td></tr>
+            <tr><td style="padding:7px 12px;">KB5044298</td><td style="padding:7px 12px;">2026-11</td><td style="padding:7px 12px;">986 MB</td><td style="padding:7px 12px;">Security</td><td style="padding:7px 12px;">11-10</td></tr>
+            <tr><td style="padding:7px 12px;">KB5041585</td><td style="padding:7px 12px;">2026-10</td><td style="padding:7px 12px;">952 MB</td><td style="padding:7px 12px;">Security</td><td style="padding:7px 12px;">10-13</td></tr>
+            <tr><td style="padding:7px 12px;">KB5039302</td><td style="padding:7px 12px;">2026-09</td><td style="padding:7px 12px;">941 MB</td><td style="padding:7px 12px;">Security</td><td style="padding:7px 12px;">09-08</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="font-size:12px;color:#7d90a2;margin-top:8px;">共 4 个候选 · 点击行查看详情（update_id / 完整标题 / 域名白名单）</div>`);
+
+    /* 03 下载与校验 */
+    const p3=miniPage('下载与校验',`
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px;">
+        <div><div style="font-size:12px;color:#7d90a2;letter-spacing:.08em;text-transform:uppercase;">多线程分段 · 白名单域名 · 校验通过才安装</div>${h1s}下载与校验</div></div>
+        <span style="font-family:'Cascadia Code',Consolas,monospace;font-size:12px;color:#7d90a2;">%LOCALAPPDATA%\\…\\KB5046700.msu</span>
+      </div>
+      <div style="${cardBg}">
+        <div style="display:flex;align-items:baseline;gap:14px;"><span style="font-family:'Cascadia Code',Consolas,monospace;font-size:28px;font-weight:700;">47%</span><span style="font-size:12px;color:#9fb0c0;">486 MB / 1.03 GB · 38.2 MB/s · 剩余约 15 秒</span><span style="margin-left:auto;display:flex;gap:6px;"><span style="padding:4px 10px;border-radius:5px;border:1px solid rgba(255,255,255,.16);font-size:12px;">暂停</span><span style="padding:4px 10px;border-radius:5px;border:1px solid rgba(224,123,106,.5);color:#e07b6a;font-size:12px;">取消</span></span></div>
+        <div style="height:7px;border-radius:999px;background:#212b38;overflow:hidden;margin:8px 0 12px;"><div style="height:100%;width:47%;background:#45b3a2;border-radius:999px;"></div></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+          ${[[96,'续传 ×2'],[100,'完成'],[97,'传输中'],[88,'传输中'],[100,'完成'],[92,'续传 ×1'],[74,'传输中'],[81,'传输中']].map((s,i)=>`<div style="background:#141a22;border:1px solid rgba(255,255,255,.08);border-radius:6px;padding:7px 9px;"><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;"><span style="font-family:'Cascadia Code',Consolas,monospace;font-weight:600;">#${i+1}</span><span style="color:#9fb0c0;">${s[0]}%</span></div><div style="height:4px;border-radius:999px;background:#212b38;"><div style="height:100%;width:${s[0]}%;background:${s[0]>=100?'#5bc08a':'#5cc4b4'};border-radius:999px;"></div></div><div style="font-size:12px;color:#7d90a2;margin-top:4px;${s[0]>=100?'color:#5bc08a;':''}">${s[1]}</div></div>`).join('')}
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap;">
+          <span style="width:26px;height:26px;border-radius:50%;background:rgba(91,192,138,.12);border:1px solid rgba(91,192,138,.35);display:grid;place-items:center;color:#5bc08a;font-size:13px;">✓</span>
+          <span style="font-size:12px;color:#9fb0c0;">完成后自动校验：</span>
+          <span style="font-family:'Cascadia Code',Consolas,monospace;font-size:12px;color:#9fb0c0;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08);border-radius:5px;padding:4px 8px;">3f2a9c41…ba4dc812</span>
+          ${pill('#5bc08a','rgba(91,192,138,.12)','rgba(91,192,138,.35)','签名者 Microsoft Windows')}
+        </div>
+      </div>`);
+
+    /* 04 安装 */
+    const p4=miniPage('安装',`
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px;">
+        <div><div style="font-size:12px;color:#7d90a2;letter-spacing:.08em;text-transform:uppercase;">wusa.exe /quiet /norestart · 永不自动重启</div>${h1s}安装</div></div>
+        <span style="padding:7px 14px;border-radius:6px;background:#45b3a2;color:#0c1216;font-size:12px;font-weight:600;">静默安装 KB5046700</span>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;border:1px solid rgba(69,179,162,.35);background:rgba(69,179,162,.13);border-radius:8px;padding:8px 12px;margin-bottom:12px;">
+        <span style="font-size:13px;color:#5cc4b4;">⛨</span>
+        <div style="font-size:12px;color:#5cc4b4;"><strong>安装需要管理员权限</strong><span style="color:#9fb0c0;"> — wcu 不会自行提权，请以管理员身份运行</span></div>
+      </div>
+      <div style="${cardBg};margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><span style="font-size:12px;font-weight:600;">安装包就绪 · SHA256 通过</span><span style="font-family:'Cascadia Code',Consolas,monospace;font-size:12px;color:#9fb0c0;">wusa.exe "…msu" /quiet /norestart</span></div>
+        <div style="font-family:'Cascadia Code',Consolas,monospace;font-size:12px;color:#9fb0c0;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08);border-radius:5px;padding:5px 8px;">SHA256 3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div style="${cardBg};border-color:#45b3a2;"><div style="font-size:13px;font-weight:600;margin-bottom:3px;color:#5bc08a;">安装完成，需要重启</div><div style="font-size:12px;color:#9fb0c0;">退出码 3010 — 更新已就位，重启后生效，由你决定时机。</div></div>
+        <div style="${cardBg}"><div style="font-size:13px;font-weight:600;margin-bottom:3px;">安装完成</div><div style="font-size:12px;color:#9fb0c0;">无需重启即可生效。</div></div>
+        <div style="${cardBg}"><div style="font-size:13px;font-weight:600;margin-bottom:3px;">之前已经安装过</div><div style="font-size:12px;color:#9fb0c0;">系统更新历史中已存在，无需重复安装。</div></div>
+        <div style="${cardBg}"><div style="font-size:13px;font-weight:600;margin-bottom:3px;">不适用于本机</div><div style="font-size:12px;color:#9fb0c0;">0x800F081E — 已被更高版本取代，下月自动改选。</div></div>
+      </div>`);
+
+    /* 05 历史与状态 */
+    const p5=miniPage('历史与状态',`
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px;">
+        <div><div style="font-size:12px;color:#7d90a2;letter-spacing:.08em;text-transform:uppercase;">state.json · %LOCALAPPDATA%\\WindowsCumulativeUpdater</div>${h1s}历史与状态</div></div>
+        <span style="padding:7px 14px;border-radius:6px;border:1px solid rgba(255,255,255,.16);font-size:12px;">打开日志目录</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px;">
+        <div style="${cardBg}"><div style="font-size:12px;color:#7d90a2;">上次检查</div><div style="font-family:'Cascadia Code',Consolas,monospace;font-size:13px;font-weight:600;margin-top:3px;">2026-12-13 09:41</div></div>
+        <div style="${cardBg}"><div style="font-size:12px;color:#7d90a2;">上次安装 KB</div><div style="font-family:'Cascadia Code',Consolas,monospace;font-size:13px;font-weight:600;margin-top:3px;">KB5044298</div></div>
+        <div style="${cardBg}"><div style="font-size:12px;color:#7d90a2;">已验证缓存</div><div style="font-family:'Cascadia Code',Consolas,monospace;font-size:13px;font-weight:600;margin-top:3px;">3 个条目</div></div>
+      </div>
+      <div style="border:1px solid rgba(255,255,255,.08);border-radius:8px;background:#1a222d;overflow:hidden;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr style="color:#7d90a2;text-align:left;"><th style="padding:8px 12px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.16);">KB</th><th style="padding:8px 12px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.16);">SHA256</th><th style="padding:8px 12px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.16);">大小</th><th style="padding:8px 12px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.16);">验证时间</th></tr></thead>
+          <tbody style="font-family:'Cascadia Code',Consolas,monospace;">
+            <tr><td style="padding:7px 12px;">KB5046700</td><td style="padding:7px 12px;color:#9fb0c0;">3f2a9c41…ba4dc812</td><td style="padding:7px 12px;">1.03 GB</td><td style="padding:7px 12px;">2026-12-11</td></tr>
+            <tr><td style="padding:7px 12px;">KB5044298</td><td style="padding:7px 12px;color:#9fb0c0;">c74e10b9…01b5f3a</td><td style="padding:7px 12px;">986 MB</td><td style="padding:7px 12px;">2026-11-12</td></tr>
+            <tr><td style="padding:7px 12px;">KB5041585</td><td style="padding:7px 12px;color:#9fb0c0;">91c3d847…c1a09b64</td><td style="padding:7px 12px;">952 MB</td><td style="padding:7px 12px;">2026-10-14</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="font-size:12px;color:#7d90a2;margin-top:8px;">哈希一致的缓存直接复用；不一致时拒绝安装。</div>`);
+
+    /* 06 设置 */
+    const p6=miniPage('设置',`
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px;">
+        <div><div style="font-size:12px;color:#7d90a2;letter-spacing:.08em;text-transform:uppercase;">全局选项 · 对应 CLI 参数</div>${h1s}设置</div></div>
+        <span style="padding:7px 14px;border-radius:6px;background:#45b3a2;color:#0c1216;font-size:12px;font-weight:600;">保存设置</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div style="${cardBg}">
+          <div style="font-size:12px;font-weight:600;margin-bottom:8px;">Catalog 数据来源 · --source</div>
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <span style="padding:6px 12px;border-radius:5px;border:1px solid #45b3a2;background:rgba(69,179,162,.13);color:#5cc4b4;font-size:12px;font-weight:600;">Auto</span>
+            <span style="padding:6px 12px;border-radius:5px;border:1px solid rgba(255,255,255,.16);color:#9fb0c0;font-size:12px;">WUA COM</span>
+            <span style="padding:6px 12px;border-radius:5px;border:1px solid rgba(255,255,255,.16);color:#9fb0c0;font-size:12px;">网页抓取</span>
+          </div>
+          <div style="font-size:12px;color:#7d90a2;">COM 失败或无结果时自动回退网页抓取。</div>
+          <div style="font-size:12px;font-weight:600;margin:12px 0 6px;">并行下载连接数 · --connections</div>
+          <div style="display:flex;align-items:center;gap:10px;"><div style="flex:1;height:4px;border-radius:999px;background:#212b38;position:relative;"><div style="position:absolute;left:0;top:0;height:100%;width:47%;background:#45b3a2;border-radius:999px;"></div><div style="position:absolute;left:47%;top:-4px;width:12px;height:12px;border-radius:50%;background:#e9edf1;"></div></div><span style="font-family:'Cascadia Code',Consolas,monospace;font-size:13px;font-weight:700;">8 / 16</span></div>
+          <div style="font-size:12px;color:#7d90a2;margin-top:6px;">断流时每段独立续传，实际封顶 8。</div>
+        </div>
+        <div style="${cardBg}">
+          <div style="font-size:12px;font-weight:600;margin-bottom:8px;">更新选择 · --allow-preview</div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><span style="width:30px;height:16px;border-radius:999px;background:#212b38;border:1px solid rgba(255,255,255,.16);position:relative;display:inline-block;"><span style="position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#9fb0c0;"></span></span><span style="font-size:12px;">允许 Preview（"C"版）— 默认只装安全 B 版</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;"><span style="width:30px;height:16px;border-radius:999px;background:#45b3a2;position:relative;display:inline-block;"><span style="position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:#0c1216;"></span></span><span style="font-size:12px;">详细日志 --verbose（按日滚动）</span></div>
+          <div style="font-size:12px;font-weight:600;margin-bottom:8px;">数据目录</div>
+          ${['downloads\\ — 安装包与续传元数据','logs\\ — 按日滚动 wcu.log','state.json — 已验证哈希与状态'].map(t=>`<div style="display:flex;align-items:center;gap:8px;background:#141a22;border:1px solid rgba(255,255,255,.08);border-radius:5px;padding:6px 10px;margin-bottom:6px;"><span style="color:#7d90a2;font-size:12px;">▸</span><span style="font-family:'Cascadia Code',Consolas,monospace;font-size:12px;color:#9fb0c0;">${t}</span></div>`).join('')}
+          <div style="font-size:12px;color:#7d90a2;">白名单：catalog.update.microsoft.com、*.windowsupdate.com 等微软域名。</div>
+        </div>
+      </div>`);
+
+    const PW=760, PH=500, GAP=36;
+    const pages=[[p1,UI_STRINGS.pages.home.label],[p2,UI_STRINGS.pages.discover.label],[p3,'下载与校验'],[p4,'安装'],[p5,'历史与状态'],[p6,UI_STRINGS.pages.profile.label]];
+    let px=100;
+    for(const [html,label] of pages){
+      addPage(px, pagesY, PW, PH, label, html);
+      px += PW + GAP;
+    }
+    addNote(px, pagesY, '交互原型', '完整可点击版本见《V1 wcu-可交互原型.html》——含五态演示器、下载动画、安装结果切换与重启确认对话框。');
+  }
+
+  initDemo();
+
+  const r = viewport.getBoundingClientRect();
+  panX = r.width * 0.04;
+  panY = r.height * 0.04;
+  updateTransform();
+})();
+</script>
+</body>
+</html>

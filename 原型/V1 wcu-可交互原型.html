@@ -1,0 +1,1434 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>wcu · 累积更新助手 — 可交互原型 V1</title>
+<style>
+/* ============ tokens ============ */
+:root{
+  --desktop:#0a0e14;                 /* 应用外桌面 */
+  --bg:#141a22;                      /* 应用内背景 */
+  --surface:#1a222d;                 /* 卡片表面 */
+  --surface-2:#212b38;               /* 悬停/次级表面 */
+  --border:rgba(255,255,255,.08);
+  --border-strong:rgba(255,255,255,.16);
+  --fg:#e9edf1;
+  --muted:#9fb0c0;
+  --faint:#7d90a2;
+  --accent:#45b3a2;
+  --accent-strong:#5cc4b4;
+  --accent-ink:#0c1216;              /* accent 底上的文字 */
+  --accent-dim:rgba(69,179,162,.13);
+  --success:#5bc08a;
+  --success-dim:rgba(91,192,138,.12);
+  --warn:#e3b04b;
+  --warn-dim:rgba(227,176,75,.12);
+  --danger:#e07b6a;
+  --danger-dim:rgba(224,123,106,.12);
+  --font-display:"Bahnschrift","Segoe UI","Microsoft YaHei",sans-serif;
+  --font-body:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  --font-mono:"Cascadia Code","Cascadia Mono",Consolas,"Courier New",monospace;
+  --radius:8px;
+  --radius-lg:12px;
+  --dur-fast:120ms;
+  --dur:150ms;
+  --dur-slow:260ms;
+  --ease:cubic-bezier(.2,0,0,1);
+  --shadow-win:0 24px 80px rgba(0,0,0,.55),0 4px 16px rgba(0,0,0,.4);
+  --shadow-pop:0 12px 40px rgba(0,0,0,.5);
+}
+/* ============ base ============ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--desktop);
+  color:var(--fg);
+  font:400 14px/1.55 var(--font-body);
+  display:grid;place-items:center;
+  padding:18px;
+}
+@media (max-width:1060px){body{padding:12px}}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px;border-radius:4px}
+svg{display:block}
+.mono{font-family:var(--font-mono)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* ============ 窗口 ============ */
+.app{
+  width:min(1280px,100%);
+  height:min(820px,100%);
+  min-height:600px;
+  background:var(--bg);
+  border:1px solid var(--border-strong);
+  border-radius:10px;
+  box-shadow:var(--shadow-win);
+  display:flex;flex-direction:column;
+  overflow:hidden;
+}
+@media (max-width:1060px){.app{border-radius:8px;min-height:560px}}
+.titlebar{
+  height:38px;flex:none;
+  display:flex;align-items:center;gap:10px;
+  padding:0 0 0 16px;
+  background:var(--surface);
+  border-bottom:1px solid var(--border);
+  user-select:none;
+}
+.app-icon{width:20px;height:20px;color:var(--accent)}
+.titlebar .app-name{font-family:var(--font-display);font-weight:600;font-size:12.5px;letter-spacing:.02em}
+.titlebar .win-tag{font-size:12px;color:var(--faint);letter-spacing:.06em;text-transform:uppercase}
+.win-controls{margin-left:auto;display:flex;height:100%}
+.win-controls span{width:46px;height:100%;display:grid;place-items:center;color:var(--muted)}
+.win-controls span svg{width:10px;height:10px}
+.win-controls .close:hover{background:var(--danger);color:#160b09}
+.shell{flex:1;display:grid;grid-template-columns:230px 1fr;min-height:0}
+@media (max-width:1060px){.shell{grid-template-columns:64px 1fr}}
+/* ============ 侧栏 ============ */
+.sidebar{
+  background:var(--surface);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+  padding:14px 10px 12px;
+  min-width:0;
+}
+.brand{display:flex;align-items:baseline;gap:8px;padding:2px 10px 16px}
+.brand .mark{font-family:var(--font-display);font-size:19px;font-weight:700;letter-spacing:-.01em}
+.brand .sub{font-size:12px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav-label{font-size:12px;color:var(--faint);letter-spacing:.1em;text-transform:uppercase;padding:10px 10px 6px}
+.nav button{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 10px;border-radius:6px;
+  color:var(--muted);width:100%;text-align:left;
+  transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease);
+  min-height:36px;
+}
+.nav button svg{width:17px;height:17px;flex:none}
+.nav button:hover{background:var(--surface-2);color:var(--fg)}
+.nav button[aria-current="true"]{background:var(--accent-dim);color:var(--accent-strong);font-weight:600}
+.nav .badge{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--faint)}
+.nav button[aria-current="true"] .badge{color:var(--accent-strong)}
+.sidebar-foot{margin-top:auto;padding:10px;font-size:12px;color:var(--faint);border-top:1px solid var(--border)}
+.sidebar-foot .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--success);margin-right:6px}
+@media (max-width:1060px){
+  .brand .mark,.brand .sub,.nav button .txt,.nav .badge,.nav-label,.sidebar-foot .foot-txt{display:none}
+  .brand{justify-content:center;padding:2px 0 16px}
+  .nav button{justify-content:center;padding:10px 0}
+  .sidebar-foot{text-align:center;padding:10px 0}
+  .sidebar{padding:14px 13px 12px}
+}
+/* ============ 主区 ============ */
+main{overflow-y:auto;min-width:0}
+.view{padding:26px 30px 48px;max-width:1120px}
+@media (max-width:1060px){.view{padding:20px 18px 40px}}
+.view-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+.view-head h1{font-family:var(--font-display);font-size:21px;font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.view-head .kicker{font-size:12px;color:var(--faint);letter-spacing:.1em;text-transform:uppercase;margin-bottom:5px}
+.head-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+/* ============ 按钮 ============ */
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:8px 14px;border-radius:6px;min-height:36px;
+  font-weight:600;font-size:13px;
+  border:1px solid var(--border-strong);
+  color:var(--fg);background:var(--surface);
+  transition:background var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease);
+}
+.btn svg{width:15px;height:15px}
+.btn:hover{background:var(--surface-2)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{background:var(--accent-strong)}
+.btn.danger{border-color:var(--danger);color:var(--danger)}
+.btn.danger:hover{background:var(--danger-dim)}
+.btn.small{padding:5px 10px;min-height:30px;font-size:12px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn[aria-pressed="true"]{background:var(--accent-dim);border-color:var(--accent);color:var(--accent-strong)}
+/* ============ 卡片 / 面板 ============ */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px 20px}
+.card h2{font-size:14px;font-weight:600;letter-spacing:.01em}
+.card .card-sub{font-size:13px;color:var(--muted);margin-top:2px}
+.panel-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+/* ============ 仪表盘 ============ */
+.hero-grid{display:grid;grid-template-columns:1.25fr .95fr;gap:16px;margin-bottom:16px}
+@media (max-width:1060px){.hero-grid{grid-template-columns:1fr}}
+.sys-card{position:relative}
+.sys-card .os-name{font-family:var(--font-display);font-size:30px;font-weight:700;letter-spacing:-.015em;line-height:1.1;margin:6px 0 14px}
+.sys-facts{display:flex;flex-direction:column;gap:0}
+.sys-fact{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid var(--border);font-size:12.5px}
+.sys-fact dt{color:var(--muted)}
+.sys-fact dd{font-family:var(--font-mono);font-size:12px;color:var(--fg)}
+.sys-fact dd.str{font-family:var(--font-body)}
+.build-badge{
+  display:inline-flex;align-items:center;gap:8px;
+  font-family:var(--font-mono);font-size:12px;
+  background:var(--accent-dim);color:var(--accent-strong);
+  border:1px solid rgba(69,179,162,.3);border-radius:6px;
+  padding:4px 10px;letter-spacing:.02em;
+}
+.update-card .kb-line{display:flex;align-items:baseline;gap:12px;margin:8px 0 4px;flex-wrap:wrap}
+.update-card .kb-num{font-family:var(--font-mono);font-size:26px;font-weight:700;letter-spacing:-.01em}
+.update-card .kb-meta{color:var(--muted);font-size:12.5px}
+.update-card .kb-title{font-size:14px;color:var(--muted);line-height:1.55;max-width:44ch}
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px}
+@media (max-width:1060px){.stat-row{grid-template-columns:repeat(3,1fr)}}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.stat .label{font-size:12px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
+.stat .value{font-family:var(--font-mono);font-size:14px;font-weight:600}
+.tuesday{display:flex;align-items:center;gap:12px}
+.tuesday .cal{
+  width:46px;height:46px;flex:none;border-radius:8px;
+  background:var(--accent);color:var(--accent-ink);
+  display:flex;align-items:center;justify-content:center;line-height:1;
+}
+.tuesday .cal .d{font-family:var(--font-mono);font-size:19px;font-weight:700}
+/* 警示条 */
+.alert{
+  display:flex;align-items:center;gap:12px;
+  border:1px solid;border-radius:var(--radius);
+  padding:12px 16px;margin-bottom:16px;font-size:12.5px;
+}
+.alert svg{width:18px;height:18px;flex:none}
+.alert.warn{background:var(--warn-dim);border-color:rgba(227,176,75,.35);color:var(--warn)}
+.alert.error{background:var(--danger-dim);border-color:rgba(224,123,106,.35);color:var(--danger)}
+.alert.info{background:var(--accent-dim);border-color:rgba(69,179,162,.35);color:var(--accent-strong)}
+.alert .alert-body{flex:1;min-width:0}
+.alert .alert-body strong{font-weight:600}
+.alert .alert-body .detail{color:var(--muted);font-size:13px;margin-top:2px}
+.alert .alert-actions{display:flex;gap:8px;flex:none}
+/* ============ 五态 ============ */
+.state-demos{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  font-size:12px;color:var(--faint);
+  border-top:1px dashed var(--border);padding-top:12px;margin-top:26px;
+}
+.state-demos .seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:6px;overflow:hidden}
+.state-demos .seg button{padding:4px 10px;font-size:12px;color:var(--muted);min-height:26px}
+.state-demos .seg button[aria-pressed="true"]{background:var(--surface-2);color:var(--fg);font-weight:600}
+.state-wrap{position:relative}
+.state-wrap [data-state-panel][hidden]{display:none}
+/* 骨架 */
+.skel{border-radius:6px;background:linear-gradient(90deg,var(--surface-2) 25%,rgba(255,255,255,.05) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+.skel-line{height:12px;margin-bottom:10px}
+.skel-block{height:64px;margin-bottom:12px}
+.loading-note{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12.5px;margin-top:14px}
+.spinner{width:15px;height:15px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2s}}
+.slow-hint{color:var(--warn);font-size:13px;margin-top:8px}
+/* 空态 */
+.empty{
+  text-align:center;padding:44px 20px;
+  border:1px dashed var(--border-strong);border-radius:var(--radius-lg);
+}
+.empty svg{width:40px;height:40px;margin:0 auto 14px;color:var(--faint)}
+.empty h3{font-size:15px;font-weight:600;margin-bottom:6px}
+.empty p{color:var(--muted);font-size:14px;max-width:46ch;margin:0 auto 16px}
+/* 错误态 */
+.err-card{background:var(--danger-dim);border:1px solid rgba(224,123,106,.35);border-radius:var(--radius-lg);padding:20px}
+.err-card h3{color:var(--danger);font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.err-card h3 svg{width:17px;height:17px}
+.err-card .cause{color:var(--fg);font-size:13px;margin-bottom:4px}
+.err-card .code{font-family:var(--font-mono);font-size:12px;color:var(--muted);background:rgba(0,0,0,.25);border-radius:4px;padding:2px 8px;display:inline-block;margin-bottom:12px}
+.err-card .actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.err-card .last-attempt{font-size:12px;color:var(--muted)}
+/* ============ 表格 ============ */
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:640px}
+th{font-size:12px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;font-weight:600;text-align:left;padding:10px 14px;border-bottom:1px solid var(--border-strong);white-space:nowrap}
+td{padding:11px 14px;border-bottom:1px solid var(--border);vertical-align:middle}
+tbody tr:last-child td{border-bottom:none}
+tbody tr{transition:background var(--dur-fast) var(--ease)}
+tbody tr:hover{background:var(--surface-2)}
+td .kb{font-family:var(--font-mono);font-weight:600}
+td .title-ell{color:var(--muted);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+tr.reco{background:var(--accent-dim)}
+tr.reco:hover{background:var(--accent-dim)}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid;white-space:nowrap}
+.pill .pdot{width:5px;height:5px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--success);border-color:rgba(91,192,138,.35);background:var(--success-dim)}
+.pill.warn{color:var(--warn);border-color:rgba(227,176,75,.35);background:var(--warn-dim)}
+.pill.bad{color:var(--danger);border-color:rgba(224,123,106,.35);background:var(--danger-dim)}
+.pill.acc{color:var(--accent-strong);border-color:rgba(69,179,162,.35);background:var(--accent-dim)}
+.pill.neutral{color:var(--muted);border-color:var(--border-strong);background:var(--surface-2)}
+/* ============ 开关 ============ */
+.switch{display:inline-flex;align-items:center;gap:9px;cursor:pointer;min-height:28px}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .track{width:34px;height:18px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border-strong);position:relative;transition:background var(--dur) var(--ease);flex:none}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--muted);transition:transform var(--dur) var(--ease),background var(--dur) var(--ease)}
+.switch input:checked+.track{background:var(--accent);border-color:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(16px);background:var(--accent-ink)}
+.switch input:focus-visible+.track{outline:2px solid var(--accent-strong);outline-offset:2px}
+.switch .sw-label{font-size:12.5px;color:var(--fg)}
+/* ============ 下载视图 ============ */
+.dl-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+.dl-head .kb{font-family:var(--font-mono);font-size:22px;font-weight:700}
+.dl-head .path{font-family:var(--font-mono);font-size:12px;color:var(--faint);margin-top:4px}
+.big-progress{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+.big-progress .pct{font-family:var(--font-mono);font-size:38px;font-weight:700;letter-spacing:-.02em}
+.big-progress .meta{color:var(--muted);font-size:12.5px}
+.bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin:10px 0 18px}
+.bar .fill{height:100%;border-radius:999px;background:var(--accent);transform-origin:0 50%;transition:transform .3s var(--ease)}
+.seg-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media (max-width:1060px){.seg-grid{grid-template-columns:repeat(2,1fr)}}
+.seg-cell{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.seg-cell .seg-top{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:7px}
+.seg-cell .seg-top .n{font-family:var(--font-mono);font-weight:600;color:var(--fg)}
+.seg-cell .mini{height:5px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.seg-cell .mini i{display:block;height:100%;background:var(--accent-strong);border-radius:999px}
+.seg-cell.done .mini i{background:var(--success)}
+.seg-cell .seg-state{font-size:12px;color:var(--faint);margin-top:6px;letter-spacing:.04em}
+.seg-cell.done .seg-state{color:var(--success)}
+.verify-card{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.verify-card .ok-ic{width:40px;height:40px;border-radius:50%;background:var(--success-dim);border:1px solid rgba(91,192,138,.35);display:grid;place-items:center;color:var(--success);flex:none}
+.verify-card .ok-ic svg{width:20px;height:20px}
+.hash-row{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.25);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-family:var(--font-mono);font-size:12px;color:var(--muted);max-width:100%}
+.hash-row code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.icon-btn{width:30px;height:30px;min-width:30px;border-radius:6px;display:grid;place-items:center;border:1px solid var(--border-strong);color:var(--muted)}
+.icon-btn:hover{background:var(--surface-2);color:var(--fg)}
+.icon-btn svg{width:14px;height:14px}
+/* ============ 安装视图 ============ */
+.elevated-note{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 18px;margin-bottom:16px}
+.elevated-note .shield{width:36px;height:36px;flex:none;border-radius:8px;background:var(--accent-dim);display:grid;place-items:center;color:var(--accent-strong)}
+.elevated-note .shield svg{width:19px;height:19px}
+.elevated-note h3{font-size:13px;font-weight:600;margin-bottom:3px}
+.elevated-note p{font-size:14px;color:var(--muted)}
+.outcome-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media (max-width:1060px){.outcome-grid{grid-template-columns:1fr}}
+.outcome{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 18px;display:flex;gap:13px}
+.outcome .ic{width:34px;height:34px;flex:none;border-radius:8px;display:grid;place-items:center}
+.outcome .ic svg{width:17px;height:17px}
+.outcome.ok .ic{background:var(--success-dim);color:var(--success)}
+.outcome.restart .ic{background:var(--warn-dim);color:var(--warn)}
+.outcome.dup .ic{background:var(--accent-dim);color:var(--accent-strong)}
+.outcome.na .ic{background:var(--surface-2);color:var(--muted)}
+.outcome h3{font-size:13px;font-weight:600;margin-bottom:3px}
+.outcome p{font-size:13px;color:var(--muted)}
+.outcome.live{border-color:var(--accent)}
+/* ============ 设置 ============ */
+.set-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:16px;align-items:start}
+@media (max-width:1060px){.set-grid{grid-template-columns:1fr}}
+.fieldset-block{margin-bottom:18px}
+.fieldset-block:last-child{margin-bottom:0}
+.field-label{font-size:12px;color:var(--muted);margin-bottom:8px;display:block}
+.choice-row{display:flex;gap:8px;flex-wrap:wrap}
+.choice{border:1px solid var(--border-strong);border-radius:6px;padding:8px 13px;font-size:12.5px;min-height:34px;color:var(--muted)}
+.choice[aria-pressed="true"]{background:var(--accent-dim);border-color:var(--accent);color:var(--accent-strong);font-weight:600}
+.range-row{display:flex;align-items:center;gap:14px}
+.range-row input[type=range]{flex:1;accent-color:var(--accent);min-height:24px}
+.range-row .val{font-family:var(--font-mono);font-size:15px;font-weight:700;min-width:52px;text-align:right}
+.range-row .val small{font-size:12px;color:var(--faint);font-weight:400}
+.field-hint{font-size:12.5px;color:var(--faint);margin-top:7px}
+.path-list{display:flex;flex-direction:column;gap:8px}
+.path-row{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 12px}
+.path-row svg{width:15px;height:15px;color:var(--faint);flex:none}
+.path-row code{font-family:var(--font-mono);font-size:12px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.path-row .pill{flex:none}
+/* ============ 历史 ============ */
+.hist-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px}
+.hash-cell{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+/* ============ drawer / modal / toast ============ */
+.drawer-veil{position:fixed;inset:0;background:rgba(4,6,10,.55);z-index:40;opacity:0;pointer-events:none;transition:opacity var(--dur-slow) var(--ease)}
+.drawer-veil.open{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;top:0;right:0;bottom:0;width:400px;max-width:92vw;z-index:50;
+  background:var(--surface);border-left:1px solid var(--border-strong);
+  box-shadow:var(--shadow-pop);
+  transform:translateX(102%);transition:transform var(--dur-slow) var(--ease);
+  display:flex;flex-direction:column;padding:20px 22px;overflow-y:auto;
+}
+.drawer.open{transform:translateX(0)}
+.drawer[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.drawer{transition:none}}
+.drawer-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.drawer-head h2{font-family:var(--font-display);font-size:16px}
+.drawer dl .sys-fact{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--border);font-size:12.5px}
+.drawer dl dt{color:var(--muted)}
+.drawer dl dd{text-align:right;font-family:var(--font-mono);font-size:12.5px;max-width:200px;overflow-wrap:anywhere}
+.modal-veil{position:fixed;inset:0;background:rgba(4,6,10,.6);z-index:60;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity var(--dur) var(--ease)}
+.modal-veil.open{opacity:1;pointer-events:auto}
+.modal-veil[hidden]{display:none}
+.modal{
+  width:420px;max-width:92vw;background:var(--surface);
+  border:1px solid var(--border-strong);border-radius:var(--radius-lg);
+  box-shadow:var(--shadow-pop);padding:22px;
+  transform:translateY(8px);transition:transform var(--dur) var(--ease);
+}
+.modal-veil.open .modal{transform:translateY(0)}
+.modal h2{font-size:15px;margin-bottom:8px}
+.modal p{font-size:14px;color:var(--muted);margin-bottom:16px}
+.modal .modal-actions{display:flex;justify-content:flex-end;gap:10px}
+.toast-zone{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:70;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{
+  background:var(--surface-2);border:1px solid var(--border-strong);
+  color:var(--fg);font-size:12.5px;border-radius:8px;padding:9px 16px;
+  box-shadow:var(--shadow-pop);display:flex;gap:9px;align-items:center;
+}
+.toast svg{width:14px;height:14px;color:var(--success)}
+/* ============ 演示横幅 ============ */
+.demo-flag{
+  position:fixed;bottom:14px;right:16px;z-index:30;
+  font-size:12px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--faint);border:1px dashed var(--border-strong);
+  padding:4px 10px;border-radius:999px;background:rgba(10,14,20,.7);
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-app" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z" opacity=".92"/></symbol>
+    <symbol id="i-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 19.5h15"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 19 6v6c0 4.4-3 7.4-7 8.5-4-1.1-7-4.1-7-8.5V6z"/><path d="m9 12 2.2 2.2L15.5 9.8"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2.5"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4h-4"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.8 21 19.5H3z"/><path d="M12 9.5v4.2"/><circle cx="12" cy="16.6" r=".9" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-err" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.6 2.6 4.9-5.4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M5.5 15.5h-1a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 5.5v13M15 5.5v13"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7.5 5.5v13l10-6.5z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-min" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></symbol>
+    <symbol id="i-max" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3"/><path d="M4.5 20.5v-4.3h4.3"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5"/><path d="M5.3 4.5h13.4l1.8 9v6H3.5v-6z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 1 0-5.7-5.6l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 1 0 5.7 5.6l1.2-1.2"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" aria-label="wcu 累积更新助手 — 桌面窗口原型">
+  <header class="titlebar" data-od-id="titlebar">
+    <svg class="app-icon" aria-hidden="true"><use href="#i-app"/></svg>
+    <span class="app-name">wcu — 累积更新助手</span>
+    <span class="win-tag">Windows 桌面原型 · 演示数据</span>
+    <div class="win-controls" aria-hidden="true">
+      <span><svg><use href="#i-min"/></svg></span>
+      <span><svg><use href="#i-max"/></svg></span>
+      <span class="close"><svg><use href="#i-x"/></svg></span>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" data-od-id="sidebar">
+      <div class="brand"><span class="mark">wcu</span><span class="sub">Catalog Updater</span></div>
+      <nav class="nav" aria-label="主导航">
+        <button type="button" data-nav="overview" aria-current="true"><svg aria-hidden="true"><use href="#i-dash"/></svg><span class="txt">仪表盘</span></button>
+        <button type="button" data-nav="catalog"><svg aria-hidden="true"><use href="#i-list"/></svg><span class="txt">候选更新</span></button>
+        <button type="button" data-nav="download"><svg aria-hidden="true"><use href="#i-download"/></svg><span class="txt">下载与校验</span></button>
+        <button type="button" data-nav="install"><svg aria-hidden="true"><use href="#i-shield"/></svg><span class="txt">安装</span></button>
+        <span class="nav-label">记录</span>
+        <button type="button" data-nav="history"><svg aria-hidden="true"><use href="#i-clock"/></svg><span class="txt">历史与状态</span></button>
+        <button type="button" data-nav="settings"><svg aria-hidden="true"><use href="#i-gear"/></svg><span class="txt">设置</span></button>
+      </nav>
+      <div class="sidebar-foot"><span class="dot" aria-hidden="true"></span><span class="foot-txt">Catalog 通道正常 · v0.1.0</span></div>
+    </aside>
+
+    <main id="main">
+<!-- ================= 仪表盘 ================= -->
+<section class="view" id="view-overview" data-view="overview" aria-labelledby="h-overview" data-od-id="overview">
+  <div class="view-head">
+    <div>
+      <div class="kicker" id="ovKicker">概览 · 2026-12-13 · 星期日</div>
+      <h1 id="h-overview">本月更新状态</h1>
+    </div>
+    <div class="head-actions">
+      <span class="pill acc"><span class="pdot" aria-hidden="true"></span>来源 Auto · WUA COM</span>
+      <button type="button" class="btn primary" id="btnCheck"><svg aria-hidden="true"><use href="#i-refresh"/></svg><span>检查更新</span></button>
+    </div>
+  </div>
+
+  <div class="state-wrap" data-state-wrap="overview">
+    <!-- —— 填充态 —— -->
+    <div data-state-panel="populated">
+      <div class="alert warn" id="rebootAlert" data-od-id="reboot-alert">
+        <svg aria-hidden="true"><use href="#i-warn"/></svg>
+        <div class="alert-body">
+          <strong>有已安装的更新等待重启生效</strong>
+          <div class="detail">KB5044298 已安装，需要重启后生效。wcu 不会自动重启，何时重启由你决定。</div>
+        </div>
+        <div class="alert-actions">
+          <button type="button" class="btn small" data-demo-toast="已设为稍后提醒">稍后</button>
+          <button type="button" class="btn small danger" id="btnReboot"><svg aria-hidden="true"><use href="#i-restart"/></svg>重启</button>
+        </div>
+      </div>
+
+      <div class="hero-grid" data-od-id="hero-grid">
+        <div class="card sys-card">
+          <div class="panel-title">
+            <div>
+              <h2>本机系统</h2>
+              <div class="card-sub">来自注册表与 GetNativeSystemInfo 的检测结果</div>
+            </div>
+            <span class="build-badge">build 19045.4029</span>
+          </div>
+          <div class="os-name">Windows 10 专业版 <span style="color:var(--muted)">22H2</span></div>
+          <dl class="sys-facts">
+            <div class="sys-fact"><dt>显示版本</dt><dd>22H2</dd></div>
+            <div class="sys-fact"><dt>完整构建号</dt><dd>19045.4029</dd></div>
+            <div class="sys-fact"><dt>架构</dt><dd>x64</dd></div>
+            <div class="sys-fact"><dt>EditionID</dt><dd class="str">Professional</dd></div>
+            <div class="sys-fact"><dt>受支持</dt><dd class="str" style="color:var(--success)">是 — 22H2 在映射表内</dd></div>
+          </dl>
+        </div>
+
+        <div class="card update-card">
+          <div class="panel-title">
+            <div>
+              <h2>最新安全累积更新（B 版）</h2>
+              <div class="card-sub">2026-12 补丁星期二 · 2026-12-08 发布</div>
+            </div>
+            <span class="pill warn"><span class="pdot" aria-hidden="true"></span>待安装</span>
+          </div>
+          <div class="kb-line"><span class="kb-num">KB5046700</span><span class="kb-meta">1.03 GB · x64</span></div>
+          <p class="kb-title">2026-12 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5046700)</p>
+          <dl class="sys-facts" style="margin-top:12px">
+            <div class="sys-fact"><dt>分类</dt><dd class="str">Security Updates</dd></div>
+            <div class="sys-fact"><dt>已验证缓存</dt><dd class="str" style="color:var(--muted)">未下载</dd></div>
+          </dl>
+          <div style="display:flex;gap:10px;margin-top:16px">
+            <button type="button" class="btn primary" data-goto="download"><svg aria-hidden="true"><use href="#i-download"/></svg>下载并校验</button>
+            <button type="button" class="btn" data-goto="catalog">查看候选列表</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-row" data-od-id="stat-row">
+        <div class="stat"><div class="label">上次检查</div><div class="value" id="statLastCheck">2026-12-13 09:41</div></div>
+        <div class="stat"><div class="label">上次安装</div><div class="value">KB5044298 · 11 月</div></div>
+        <div class="stat tuesday">
+          <div class="cal" aria-hidden="true"><span class="d">08</span></div>
+          <div><div class="label" style="margin-bottom:2px">本月补丁星期二 · 12 月</div><div class="value" style="font-size:13px">已于 4 天前发布</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 加载态 —— -->
+    <div data-state-panel="loading" hidden>
+      <div class="card">
+        <div class="skel skel-line" style="width:22%"></div>
+        <div class="skel skel-block" style="width:70%"></div>
+        <div class="skel skel-line" style="width:58%"></div>
+        <div class="skel skel-line" style="width:64%;margin-bottom:0"></div>
+      </div>
+      <div class="loading-note" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>正在查询 Microsoft Update Catalog — WUA COM 通道可能需要数十秒…</span>
+      </div>
+      <p class="slow-hint" hidden id="slowHint">查询用时超过 15 秒，仍在等待 Catalog 响应。你可以稍等或切换到 HTTP 通道。</p>
+    </div>
+
+    <!-- —— 空态 —— -->
+    <div data-state-panel="empty" hidden>
+      <div class="empty">
+        <svg aria-hidden="true"><use href="#i-inbox"/></svg>
+        <h3>本月的累积更新还没有出现在 Catalog</h3>
+        <p>当前搜索从当月 1 日起回溯 4 个月，仍未找到匹配 <strong>Windows 10 22H2 x64</strong> 的候选条目。下个补丁星期二后再来，或者放宽条件。</p>
+        <div style="display:flex;gap:10px;justify-content:center">
+          <button type="button" class="btn primary" data-demo-reset="overview"><svg aria-hidden="true"><use href="#i-refresh"/></svg>重新检查</button>
+          <button type="button" class="btn" data-goto="settings">调整来源设置</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 错误态 —— -->
+    <div data-state-panel="error" hidden>
+      <div class="err-card" data-od-id="overview-error">
+        <h3><svg aria-hidden="true"><use href="#i-err"/></svg>Catalog 查询失败</h3>
+        <div class="cause">WUA COM 数据存储损坏（0x80248014），自动回退 HTTP 通道后同样失败。</div>
+        <div class="code">Error::Catalog { channel: "com", message: "0x80248014" }</div>
+        <div class="actions">
+          <button type="button" class="btn primary small" data-demo-reset="overview"><svg aria-hidden="true"><use href="#i-refresh"/></svg>重试</button>
+          <button type="button" class="btn small" data-goto="settings">切换到 HTTP 通道</button>
+          <span class="last-attempt">上次尝试：32 秒前</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 边缘态 —— -->
+    <div data-state-panel="edge" hidden>
+      <div class="hero-grid">
+        <div class="card sys-card">
+          <div class="panel-title"><div><h2>本机系统</h2><div class="card-sub">极端值下的布局不破版</div></div><span class="build-badge">build 19045.6456.10240.98765</span></div>
+          <div class="os-name" style="font-size:24px">Windows 10 企业版 LTSC <span style="color:var(--muted)">22H2</span></div>
+          <dl class="sys-facts">
+            <div class="sys-fact"><dt>显示版本</dt><dd>22H2</dd></div>
+            <div class="sys-fact"><dt>EditionID</dt><dd class="str">EnterpriseLTSC</dd></div>
+            <div class="sys-fact"><dt>受支持</dt><dd class="str" style="color:var(--warn)">否 — 版本映射表未收录</dd></div>
+          </dl>
+        </div>
+        <div class="card update-card">
+          <div class="panel-title"><div><h2>最新候选</h2><div class="card-sub">超长标题与未知分类的呈现</div></div></div>
+          <div class="kb-line"><span class="kb-num">KB5046700</span><span class="kb-meta">1.03 GB · ARM64</span></div>
+          <p class="kb-title">2026-12 Cumulative Update for Windows 10 Version 22H2 for ARM64-based Systems including the very long servicing stack and .NET framework components (KB5046700)</p>
+          <dl class="sys-facts" style="margin-top:12px">
+            <div class="sys-fact"><dt>分类</dt><dd class="str">?</dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="state-demos">演示状态：
+      <span class="seg" role="group" aria-label="仪表盘状态演示">
+        <button type="button" data-setstate="overview:populated" aria-pressed="true">填充</button>
+        <button type="button" data-setstate="overview:loading" aria-pressed="false">加载</button>
+        <button type="button" data-setstate="overview:empty" aria-pressed="false">空</button>
+        <button type="button" data-setstate="overview:error" aria-pressed="false">错误</button>
+        <button type="button" data-setstate="overview:edge" aria-pressed="false">边缘</button>
+      </span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 候选更新 ================= -->
+<section class="view" id="view-catalog" data-view="catalog" aria-labelledby="h-catalog" hidden data-od-id="catalog">
+  <div class="view-head">
+    <div>
+      <div class="kicker">Microsoft Update Catalog · 匹配 Windows 10 22H2 x64</div>
+      <h1 id="h-catalog">候选更新</h1>
+    </div>
+    <div class="head-actions">
+      <label class="switch"><input type="checkbox" id="previewToggle"><span class="track" aria-hidden="true"></span><span class="sw-label">允许 Preview（C 版）</span></label>
+      <button type="button" class="btn" id="btnReloadList"><svg aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+    </div>
+  </div>
+
+  <div class="state-wrap" data-state-wrap="catalog">
+    <!-- —— 填充态 —— -->
+    <div data-state-panel="populated">
+      <div class="table-wrap">
+        <table>
+          <caption class="visually-hidden">Catalog 候选累积更新列表，按年月排序，最新行为推荐项</caption>
+          <thead><tr><th scope="col">KB</th><th scope="col">年月</th><th scope="col">大小</th><th scope="col">分类</th><th scope="col">发布</th><th scope="col">架构</th><th scope="col">标题</th></tr></thead>
+          <tbody id="catalogBody">
+            <tr class="reco" data-entry="KB5046700" tabindex="0" aria-label="KB5046700，2026 年 12 月安全更新，1.03 GB，推荐。打开详情">
+              <td><span class="kb">KB5046700</span> <span class="pill acc" style="margin-left:6px">推荐</span></td>
+              <td>2026-12</td><td>1.03 GB</td><td>Security Updates</td><td>2026-12-08</td><td>x64</td>
+              <td class="title-ell">2026-12 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5046700)</td>
+            </tr>
+            <tr data-entry="KB5046899" data-preview-row tabindex="0" aria-label="KB5046899，2026 年 12 月 Preview 更新。打开详情" hidden>
+              <td><span class="kb">KB5046899</span> <span class="pill neutral" style="margin-left:6px">Preview</span></td>
+              <td>2026-12</td><td>1.02 GB</td><td>Updates</td><td>2026-11-24</td><td>x64</td>
+              <td class="title-ell">2026-12 Cumulative Update Preview for Windows 10 Version 22H2 for x64-based Systems (KB5046899)</td>
+            </tr>
+            <tr data-entry="KB5044298" tabindex="0" aria-label="KB5044298 详情">
+              <td><span class="kb">KB5044298</span> <span class="pill ok" style="margin-left:6px">已安装</span></td>
+              <td>2026-11</td><td>968 MB</td><td>Security Updates</td><td>2026-11-10</td><td>x64</td>
+              <td class="title-ell">2026-11 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5044298)</td>
+            </tr>
+            <tr data-entry="KB5041585" tabindex="0" aria-label="KB5041585 详情">
+              <td><span class="kb">KB5041585</span></td>
+              <td>2026-10</td><td>952 MB</td><td>Security Updates</td><td>2026-10-13</td><td>x64</td>
+              <td class="title-ell">2026-10 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5041585)</td>
+            </tr>
+            <tr data-entry="KB5039302" tabindex="0" aria-label="KB5039302 详情">
+              <td><span class="kb">KB5039302</span></td>
+              <td>2026-09</td><td>941 MB</td><td>Security Updates</td><td>2026-09-08</td><td>x64</td>
+              <td class="title-ell">2026-09 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5039302)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:12.5px;color:var(--faint);margin-top:10px" id="catalogCount">共 4 个候选 · 点击行查看详情 · 仅收录版本与架构精确匹配的条目</p>
+    </div>
+
+    <!-- —— 加载态 —— -->
+    <div data-state-panel="loading" hidden>
+      <div class="table-wrap" style="padding:16px">
+        <div class="skel skel-line" style="width:30%"></div>
+        <div class="skel skel-line" style="width:96%"></div>
+        <div class="skel skel-line" style="width:88%"></div>
+        <div class="skel skel-line" style="width:92%;margin-bottom:0"></div>
+      </div>
+      <div class="loading-note" role="status"><span class="spinner" aria-hidden="true"></span><span>正在按「2026-12 cumulative update Windows 10 22H2 x64」检索 Catalog…</span></div>
+    </div>
+
+    <!-- —— 空态 —— -->
+    <div data-state-panel="empty" hidden>
+      <div class="empty">
+        <svg aria-hidden="true"><use href="#i-search"/></svg>
+        <h3>没有匹配的候选更新</h3>
+        <p>查询「2026-12 cumulative update Windows 10 22H2 x64」返回 0 条。建议回溯更多月份，或检查来源通道。</p>
+        <div style="display:flex;gap:10px;justify-content:center">
+          <button type="button" class="btn primary" data-demo-reset="catalog">回到列表</button>
+          <button type="button" class="btn" data-goto="settings">调整设置</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 错误态 —— -->
+    <div data-state-panel="error" hidden>
+      <div class="err-card">
+        <h3><svg aria-hidden="true"><use href="#i-err"/></svg>HTTP 通道解析失败</h3>
+        <div class="cause">Catalog 结果页结构与预期不符，已连续 3 次解析失败，已按指数退避暂停重试。</div>
+        <div class="code">Error::Catalog { channel: "http", message: "no result rows parsed" }</div>
+        <div class="actions">
+          <button type="button" class="btn primary small" data-demo-reset="catalog">重试</button>
+          <span class="last-attempt">上次尝试：2 分钟前 · 第 3 次退避 8s</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 边缘态 —— -->
+    <div data-state-panel="edge" hidden>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">KB</th><th scope="col">年月</th><th scope="col">大小</th><th scope="col">分类</th><th scope="col">发布</th><th scope="col">架构</th><th scope="col">标题</th></tr></thead>
+          <tbody>
+            <tr><td><span class="kb">KB5046700</span></td><td>2026-12</td><td>1.03 GB</td><td>?</td><td>2026-12-08</td><td>x64</td>
+              <td class="title-ell" style="white-space:normal;max-width:420px">2026-12 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems including the December servicing stack update, .NET Framework 4.8.1 security rollup and a very long list of reliability fixes published alongside (KB5046700)</td></tr>
+            <tr><td><span class="kb">KB1</span></td><td>—</td><td>&lt; 1 MB</td><td>?</td><td>—</td><td>x86</td>
+              <td class="title-ell">（残缺条目：缺失月份、发布日期与分类字段时的展示）</td></tr>
+            <tr><td><span class="kb">KB5031234</span></td><td>2026-11</td><td>1.04 GB</td><td>Security Updates</td><td>2026-11-10</td><td>ARM64</td>
+              <td class="title-ell">2026-11 Cumulative Update for Windows 10 Version 22H2 for ARM64-based Systems (KB5031234)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:12.5px;color:var(--faint);margin-top:10px">10,000+ 行结果时表格启用虚拟滚动；标题换行不撑破列宽。</p>
+    </div>
+
+    <div class="state-demos">演示状态：
+      <span class="seg" role="group" aria-label="候选更新状态演示">
+        <button type="button" data-setstate="catalog:populated" aria-pressed="true">填充</button>
+        <button type="button" data-setstate="catalog:loading" aria-pressed="false">加载</button>
+        <button type="button" data-setstate="catalog:empty" aria-pressed="false">空</button>
+        <button type="button" data-setstate="catalog:error" aria-pressed="false">错误</button>
+        <button type="button" data-setstate="catalog:edge" aria-pressed="false">边缘</button>
+      </span>
+    </div>
+  </div>
+</section>
+<!-- ================= 下载与校验 ================= -->
+<section class="view" id="view-download" data-view="download" aria-labelledby="h-download" hidden data-od-id="download">
+  <div class="view-head">
+    <div>
+      <div class="kicker">多线程分段下载 · 域名白名单 · 校验通过才安装</div>
+      <h1 id="h-download">下载与校验</h1>
+    </div>
+    <div class="head-actions">
+      <button type="button" class="btn" id="dlRestart"><svg aria-hidden="true"><use href="#i-refresh"/></svg>重演下载</button>
+    </div>
+  </div>
+
+  <div class="state-wrap" data-state-wrap="download">
+    <!-- —— 填充态 —— -->
+    <div data-state-panel="populated">
+      <div class="state-wrap" data-state-wrap="dlmode">
+        <!-- 进行中 -->
+        <div data-state-panel="running" id="dlRunning">
+          <div class="card" data-od-id="dl-card">
+            <div class="dl-head">
+              <div>
+                <div class="kb">KB5046700</div>
+                <div class="path">%LOCALAPPDATA%\WindowsCumulativeUpdater\downloads\KB5046700.msu</div>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button type="button" class="btn small" id="dlPause"><svg aria-hidden="true"><use href="#i-pause"/></svg>暂停</button>
+                <button type="button" class="btn small danger" data-demo-toast="已取消下载（断点续传元数据已保留）">取消</button>
+              </div>
+            </div>
+            <div class="big-progress">
+              <span class="pct" id="dlPct">47%</span>
+              <span class="meta" id="dlMeta">486 MB / 1.03 GB · 38.2 MB/s · 剩余约 15 秒</span>
+            </div>
+            <div class="bar" aria-hidden="true"><div class="fill" id="dlBar" style="transform:scaleX(.47)"></div></div>
+            <div class="seg-grid" id="segGrid" aria-label="8 个并行分段进度">
+              <!-- JS 生成 8 段 -->
+            </div>
+            <p style="font-size:12.5px;color:var(--faint);margin-top:12px">8 个分段并行写入，断流时每段独立续传；分段状态持久化在 <span class="mono" style="font-size:12px">KB5046700.msu.meta</span>。</p>
+          </div>
+        </div>
+
+        <!-- 缓存命中 -->
+        <div data-state-panel="cache" hidden>
+          <div class="card" style="border-color:rgba(91,192,138,.3)">
+            <div class="panel-title">
+              <div><h2>命中已验证的本地缓存</h2><div class="card-sub">KB5046700 的 SHA256 与 state.json 记录一致，跳过下载</div></div>
+              <span class="pill ok"><span class="pdot" aria-hidden="true"></span>缓存命中</span>
+            </div>
+            <div class="hash-row" style="margin:6px 0 14px"><code>3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812</code><button type="button" class="icon-btn" data-copy="3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812" aria-label="复制 SHA256"><svg aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+            <dl class="sys-facts">
+              <div class="sys-fact"><dt>文件</dt><dd class="str">%LOCALAPPDATA%\WindowsCumulativeUpdater\downloads\KB5046700.msu</dd></div>
+              <div class="sys-fact"><dt>大小</dt><dd>1,033,700,528 字节</dd></div>
+              <div class="sys-fact"><dt>验证时间</dt><dd>2026-12-11 14:22</dd></div>
+            </dl>
+            <div style="margin-top:16px"><button type="button" class="btn primary" data-goto="install"><svg aria-hidden="true"><use href="#i-shield"/></svg>继续安装</button></div>
+          </div>
+        </div>
+
+        <!-- 完成·校验通过 -->
+        <div data-state-panel="verified" hidden>
+          <div class="card" data-od-id="verify-card">
+            <div class="panel-title"><div><h2>下载完成 · 校验通过</h2><div class="card-sub">签名与哈希双重校验，通过后才允许进入安装</div></div><span class="pill ok"><span class="pdot" aria-hidden="true"></span>通过</span></div>
+            <div class="verify-card">
+              <div class="ok-ic" aria-hidden="true"><svg><use href="#i-ok"/></svg></div>
+              <div style="flex:1;min-width:240px">
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <div class="hash-row"><code>3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812</code><button type="button" class="icon-btn" data-copy="3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812" aria-label="复制 SHA256"><svg aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+                  <dl class="sys-facts">
+                    <div class="sys-fact"><dt>SHA256</dt><dd class="str" style="color:var(--success)">与 Catalog 记录一致</dd></div>
+                    <div class="sys-fact"><dt>签名者</dt><dd class="str">Microsoft Windows · Authenticode</dd></div>
+                    <div class="sys-fact"><dt>大小</dt><dd>1,033,700,528 字节</dd></div>
+                  </dl>
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;margin-top:16px">
+              <button type="button" class="btn primary" data-goto="install"><svg aria-hidden="true"><use href="#i-shield"/></svg>安装 KB5046700</button>
+              <button type="button" class="btn" data-goto="history">记录到历史</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="state-demos">子场景：
+          <span class="seg" role="group" aria-label="下载子场景">
+            <button type="button" data-setstate="dlmode:running" aria-pressed="true">进行中</button>
+            <button type="button" data-setstate="dlmode:cache" aria-pressed="false">缓存命中</button>
+            <button type="button" data-setstate="dlmode:verified" aria-pressed="false">校验通过</button>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 加载态 —— -->
+    <div data-state-panel="loading" hidden>
+      <div class="card">
+        <div class="skel skel-line" style="width:18%"></div>
+        <div class="skel skel-block"></div>
+        <div class="skel skel-line" style="width:40%;margin-bottom:0"></div>
+      </div>
+      <div class="loading-note" role="status"><span class="spinner" aria-hidden="true"></span><span>正在解析 CDN 直链（DownloadDialog.aspx）…</span></div>
+    </div>
+
+    <!-- —— 空态 —— -->
+    <div data-state-panel="empty" hidden>
+      <div class="empty">
+        <svg aria-hidden="true"><use href="#i-download"/></svg>
+        <h3>暂无进行中的下载</h3>
+        <p>选择一个候选更新开始下载。已有通过校验的缓存时，会直接复用而不重新下载。</p>
+        <div style="display:flex;gap:10px;justify-content:center"><button type="button" class="btn primary" data-goto="catalog">去候选列表</button></div>
+      </div>
+    </div>
+
+    <!-- —— 错误态 —— -->
+    <div data-state-panel="error" hidden>
+      <div class="err-card">
+        <h3><svg aria-hidden="true"><use href="#i-err"/></svg>下载中断</h3>
+        <div class="cause">第 3、6 分段连接被 CDN 重置，其余 6 段已完成；已完成部分已保留，续传从 47% 继续。</div>
+        <div class="code">Error::Download("segment 3/6: connection reset")</div>
+        <div class="actions">
+          <button type="button" class="btn primary small" data-demo-reset="download"><svg aria-hidden="true"><use href="#i-play"/></svg>从 47% 续传</button>
+          <span class="last-attempt">上次尝试：18 秒前</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 边缘态 —— -->
+    <div data-state-panel="edge" hidden>
+      <div class="card">
+        <div class="dl-head">
+          <div><div class="kb">KB5046700</div>
+          <div class="path">%LOCALAPPDATA%\WindowsCumulativeUpdater\downloads\KB5046700-with-a-very-long-directory-suffix-that-exceeds-normal-widths.msu</div></div>
+        </div>
+        <div class="big-progress"><span class="pct">99%</span><span class="meta">1,023,363,522 / 1,033,700,528 字节 · 2.1 MB/s · 单连接退化模式</span></div>
+        <div class="bar" aria-hidden="true"><div class="fill" style="transform:scaleX(.99)"></div></div>
+        <div class="seg-grid">
+          <div class="seg-cell done"><div class="seg-top"><span class="n">#1</span><span>100%</span></div><div class="mini"><i style="width:100%"></i></div><div class="seg-state">完成</div></div>
+          <div class="seg-cell done"><div class="seg-top"><span class="n">#2</span><span>100%</span></div><div class="mini"><i style="width:100%"></i></div><div class="seg-state">完成</div></div>
+          <div class="seg-cell"><div class="seg-top"><span class="n">#3</span><span>97%</span></div><div class="mini"><i style="width:97%"></i></div><div class="seg-state">续传 ×3</div></div>
+          <div class="seg-cell done"><div class="seg-top"><span class="n">#4</span><span>100%</span></div><div class="mini"><i style="width:100%"></i></div><div class="seg-state">完成</div></div>
+        </div>
+        <p style="font-size:12.5px;color:var(--faint);margin-top:12px">超长路径截断显示中段；&lt; 8 MB 的小文件自动退化为单段；段号省略处 hover 展开。</p>
+      </div>
+    </div>
+
+    <div class="state-demos">演示状态：
+      <span class="seg" role="group" aria-label="下载状态演示">
+        <button type="button" data-setstate="download:populated" aria-pressed="true">填充</button>
+        <button type="button" data-setstate="download:loading" aria-pressed="false">加载</button>
+        <button type="button" data-setstate="download:empty" aria-pressed="false">空</button>
+        <button type="button" data-setstate="download:error" aria-pressed="false">错误</button>
+        <button type="button" data-setstate="download:edge" aria-pressed="false">边缘</button>
+      </span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 安装 ================= -->
+<section class="view" id="view-install" data-view="install" aria-labelledby="h-install" hidden data-od-id="install">
+  <div class="view-head">
+    <div>
+      <div class="kicker">wusa.exe /quiet /norestart · 永不自动重启</div>
+      <h1 id="h-install">安装</h1>
+    </div>
+    <div class="head-actions">
+      <button type="button" class="btn primary" id="btnInstall"><svg aria-hidden="true"><use href="#i-shield"/></svg><span>静默安装 KB5046700</span></button>
+    </div>
+  </div>
+
+  <div class="alert info" data-od-id="elevated-alert">
+    <svg aria-hidden="true"><use href="#i-shield"/></svg>
+    <div class="alert-body"><strong>安装需要管理员权限</strong><div class="detail">wcu 不会自行提权——请以管理员身份运行本程序后再执行安装。下载、校验与查询无需提权。</div></div>
+  </div>
+
+  <div class="state-wrap" data-state-wrap="install">
+    <!-- —— 填充态 —— -->
+    <div data-state-panel="populated">
+      <div class="card" style="margin-bottom:16px" data-od-id="install-ready">
+        <div class="panel-title">
+          <div><h2>安装包就绪</h2><div class="card-sub">KB5046700 · 校验通过 · 来自已验证缓存</div></div>
+          <span class="pill ok"><span class="pdot" aria-hidden="true"></span>SHA256 通过</span>
+        </div>
+        <div class="hash-row"><code>3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812</code><button type="button" class="icon-btn" data-copy="3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812" aria-label="复制 SHA256"><svg aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+        <p style="font-size:12px;color:var(--muted);margin-top:12px">将执行：<span class="mono" style="font-size:12px">wusa.exe "…KB5046700.msu" /quiet /norestart</span> — 不弹出任何窗口，不自动重启。</p>
+      </div>
+
+      <div class="state-wrap" data-state-wrap="installoutcome">
+        <div class="outcome-grid">
+          <div class="outcome ok live" data-outcome="installed">
+            <div class="ic" aria-hidden="true"><svg><use href="#i-ok"/></svg></div>
+            <div><h3>安装完成</h3><p>KB5046700 已安装到本机，无需重启即可生效。</p></div>
+          </div>
+          <div class="outcome restart" data-outcome="reboot" hidden>
+            <div class="ic" aria-hidden="true"><svg><use href="#i-restart"/></svg></div>
+            <div><h3>安装完成，需要重启</h3><p>退出码 3010 — 更新已就位，重启后生效。由你决定何时重启。</p></div>
+          </div>
+          <div class="outcome dup" data-outcome="dup" hidden>
+            <div class="ic" aria-hidden="true"><svg><use href="#i-check"/></svg></div>
+            <div><h3>之前已经安装过</h3><p>KB5046700 在系统更新历史中已存在，本次无需重复安装。</p></div>
+          </div>
+          <div class="outcome na" data-outcome="na" hidden>
+            <div class="ic" aria-hidden="true"><svg><use href="#i-inbox"/></svg></div>
+            <div><h3>不适用于本机</h3><p>退出码 0x800F081E — 该更新可能已被更高版本取代，wcu 将在下月选择更新的 KB。</p></div>
+          </div>
+        </div>
+        <div class="state-demos">结果演示：
+          <span class="seg" role="group" aria-label="安装结果演示">
+            <button type="button" data-setoutcome="installed" aria-pressed="true">已安装</button>
+            <button type="button" data-setoutcome="reboot" aria-pressed="false">需重启</button>
+            <button type="button" data-setoutcome="dup" aria-pressed="false">已装过</button>
+            <button type="button" data-setoutcome="na" aria-pressed="false">不适用</button>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 加载态（执行中） —— -->
+    <div data-state-panel="loading" hidden>
+      <div class="card">
+        <div class="loading-note" style="margin-top:0"><span class="spinner" aria-hidden="true"></span><span style="color:var(--fg)">正在运行 wusa.exe 静默安装 KB5046700…</span></div>
+        <div class="bar" aria-hidden="true" style="margin-top:14px"><div class="fill" style="transform:scaleX(.3);opacity:.5"></div></div>
+        <p style="font-size:12.5px;color:var(--faint)">wusa 不提供进度回调，此为不确定进度指示。安装通常需要 3–10 分钟，请勿关机。</p>
+      </div>
+    </div>
+
+    <!-- —— 空态 —— -->
+    <div data-state-panel="empty" hidden>
+      <div class="empty">
+        <svg aria-hidden="true"><use href="#i-shield"/></svg>
+        <h3>还没有就绪的安装包</h3>
+        <p>先在「下载与校验」完成一个更新，校验通过后它会出现在这里等待安装。</p>
+        <div style="display:flex;gap:10px;justify-content:center"><button type="button" class="btn primary" data-goto="download">去下载</button></div>
+      </div>
+    </div>
+
+    <!-- —— 错误态 —— -->
+    <div data-state-panel="error" hidden>
+      <div class="err-card">
+        <h3><svg aria-hidden="true"><use href="#i-err"/></svg>安装失败</h3>
+        <div class="cause">wusa 退出码 0x8007000d（安装包损坏或签名失效）——校验失败时安装会被直接丢弃，此错误可能来自下载后磁盘损坏。</div>
+        <div class="code">Error::Install("wusa exit code 0x8007000d")</div>
+        <div class="actions">
+          <button type="button" class="btn primary small" data-demo-reset="install">查看日志</button>
+          <button type="button" class="btn small" data-goto="download">重新下载</button>
+          <span class="last-attempt">日志：%LOCALAPPDATA%\WindowsCumulativeUpdater\logs\wcu.log</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 边缘态 —— -->
+    <div data-state-panel="edge" hidden>
+      <div class="card">
+        <div class="panel-title"><div><h2>安装包就绪</h2><div class="card-sub">超长路径与完整签名者名称的呈现</div></div></div>
+        <div class="hash-row"><code>3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812</code></div>
+        <dl class="sys-facts" style="margin-top:12px">
+          <div class="sys-fact"><dt>路径</dt><dd class="str" style="font-family:var(--font-mono);font-size:12px;overflow-wrap:anywhere;text-align:right">C:\Users\LongUserName-0123456789\AppData\Local\WindowsCumulativeUpdater\downloads\KB5046700.msu</dd></div>
+          <div class="sys-fact"><dt>签名者</dt><dd class="str" style="overflow-wrap:anywhere;text-align:right">Microsoft Windows Production CA 2011 · Microsoft Corporation, US · Authenticode SHA-256</dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="state-demos">演示状态：
+      <span class="seg" role="group" aria-label="安装状态演示">
+        <button type="button" data-setstate="install:populated" aria-pressed="true">填充</button>
+        <button type="button" data-setstate="install:loading" aria-pressed="false">执行中</button>
+        <button type="button" data-setstate="install:empty" aria-pressed="false">空</button>
+        <button type="button" data-setstate="install:error" aria-pressed="false">错误</button>
+        <button type="button" data-setstate="install:edge" aria-pressed="false">边缘</button>
+      </span>
+    </div>
+  </div>
+</section>
+<!-- ================= 历史与状态 ================= -->
+<section class="view" id="view-history" data-view="history" aria-labelledby="h-history" hidden data-od-id="history">
+  <div class="view-head">
+    <div>
+      <div class="kicker">state.json · %LOCALAPPDATA%\WindowsCumulativeUpdater</div>
+      <h1 id="h-history">历史与状态</h1>
+    </div>
+    <div class="head-actions">
+      <button type="button" class="btn" data-demo-toast="已打开日志目录（演示）"><svg aria-hidden="true"><use href="#i-folder"/></svg>打开日志目录</button>
+    </div>
+  </div>
+
+  <div class="state-wrap" data-state-wrap="history">
+    <!-- —— 填充态 —— -->
+    <div data-state-panel="populated">
+      <div class="hist-summary" data-od-id="hist-summary">
+        <div class="stat"><div class="label">上次检查</div><div class="value" id="histLastCheck">2026-12-13 09:41</div></div>
+        <div class="stat"><div class="label">上次安装 KB</div><div class="value">KB5044298</div></div>
+        <div class="stat"><div class="label">已验证缓存</div><div class="value">3 个条目</div></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption class="visually-hidden">已验证哈希记录，来源 state.json 的 verified_hashes</caption>
+          <thead><tr><th scope="col">KB</th><th scope="col">SHA256</th><th scope="col">大小</th><th scope="col">验证时间</th><th scope="col">操作</th></tr></thead>
+          <tbody>
+            <tr><td><span class="kb">KB5046700</span></td><td><span class="hash-cell">3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812</span></td><td>1.03 GB</td><td>2026-12-11 14:22</td><td><button type="button" class="btn small" data-demo-toast="已打开所在目录（演示）">打开目录</button></td></tr>
+            <tr><td><span class="kb">KB5044298</span></td><td><span class="hash-cell">c74e10b9d2f38a67e0512c4d9b8f31a647d0e29c5bf8a103e64d27c9801b5f3a</span></td><td>986 MB</td><td>2026-11-12 10:05</td><td><button type="button" class="btn small" data-demo-toast="已打开所在目录（演示）">打开目录</button></td></tr>
+            <tr><td><span class="kb">KB5041585</span></td><td><span class="hash-cell">91c3d847a0e62f5b19d4c7083a2b6e41f5d09c7e8a34b1206f75e8d2c1a09b64</span></td><td>952 MB</td><td>2026-10-14 11:37</td><td><button type="button" class="btn small" data-demo-toast="已打开所在目录（演示）">打开目录</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:12.5px;color:var(--faint);margin-top:10px">记录用于：相同 KB 再次下载时直接复用缓存；哈希不一致时拒绝安装。state.json 损坏时回退默认值并重建。</p>
+    </div>
+
+    <!-- —— 加载态 —— -->
+    <div data-state-panel="loading" hidden>
+      <div class="table-wrap" style="padding:16px">
+        <div class="skel skel-line" style="width:26%"></div>
+        <div class="skel skel-line" style="width:90%"></div>
+        <div class="skel skel-line" style="width:84%;margin-bottom:0"></div>
+      </div>
+      <div class="loading-note" role="status"><span class="spinner" aria-hidden="true"></span><span>正在读取 state.json…</span></div>
+    </div>
+
+    <!-- —— 空态 —— -->
+    <div data-state-panel="empty" hidden>
+      <div class="empty">
+        <svg aria-hidden="true"><use href="#i-clock"/></svg>
+        <h3>还没有任何记录</h3>
+        <p>完成第一次「下载并校验」后，已验证的 KB、SHA256 与时间会出现在这里，供缓存复用与审计。</p>
+        <div style="display:flex;gap:10px;justify-content:center"><button type="button" class="btn primary" data-goto="download">去下载第一个更新</button></div>
+      </div>
+    </div>
+
+    <!-- —— 错误态 —— -->
+    <div data-state-panel="error" hidden>
+      <div class="err-card">
+        <h3><svg aria-hidden="true"><use href="#i-err"/></svg>state.json 无法解析</h3>
+        <div class="cause">文件存在但 JSON 损坏（可能来自写入中断）。wcu 已回退默认状态并将在下次保存时重建，历史哈希记录丢失。</div>
+        <div class="code">Error::Json(serde_json::Error: expected value at line 3 column 8)</div>
+        <div class="actions">
+          <button type="button" class="btn primary small" data-demo-reset="history">重建状态</button>
+          <span class="last-attempt">已自动备份损坏文件为 state.json.bak</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- —— 边缘态 —— -->
+    <div data-state-panel="edge" hidden>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">KB</th><th scope="col">SHA256</th><th scope="col">大小</th><th scope="col">验证时间</th><th scope="col">操作</th></tr></thead>
+          <tbody>
+            <tr><td><span class="kb">KB5046700</span></td><td><span class="hash-cell">3f2a9c41be7d08a56e91f3b04c7d2e6a518b9f70d3c4812a6e0f5937ba4dc812</span></td><td>1.03 GB</td><td>2026-12-11 14:22</td><td><button type="button" class="btn small">打开目录</button></td></tr>
+            <tr><td><span class="kb">KB9999999</span></td><td><span class="hash-cell">0000000000000000000000000000000000000000000000000000000000000000</span></td><td>0 字节</td><td>—</td><td><button type="button" class="btn small">打开目录</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:12.5px;color:var(--faint);margin-top:10px">数百条历史记录时分页加载，每页 50 条；缺失字段以「—」呈现，不破版。</p>
+    </div>
+
+    <div class="state-demos">演示状态：
+      <span class="seg" role="group" aria-label="历史状态演示">
+        <button type="button" data-setstate="history:populated" aria-pressed="true">填充</button>
+        <button type="button" data-setstate="history:loading" aria-pressed="false">加载</button>
+        <button type="button" data-setstate="history:empty" aria-pressed="false">空</button>
+        <button type="button" data-setstate="history:error" aria-pressed="false">错误</button>
+        <button type="button" data-setstate="history:edge" aria-pressed="false">边缘</button>
+      </span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 设置 ================= -->
+<section class="view" id="view-settings" data-view="settings" aria-labelledby="h-settings" hidden data-od-id="settings">
+  <div class="view-head">
+    <div>
+      <div class="kicker">全局选项 · 对应 CLI 参数</div>
+      <h1 id="h-settings">设置</h1>
+    </div>
+    <div class="head-actions"><button type="button" class="btn primary" id="btnSaveSettings">保存设置</button></div>
+  </div>
+
+  <div class="set-grid">
+    <div>
+      <div class="card" style="margin-bottom:16px" data-od-id="settings-source">
+        <div class="panel-title"><div><h2>Catalog 数据来源</h2><div class="card-sub">对应 CLI：--source auto|com|http</div></div></div>
+        <div class="choice-row" role="group" aria-label="数据来源">
+          <button type="button" class="choice" data-source="auto" aria-pressed="true">Auto（推荐）</button>
+          <button type="button" class="choice" data-source="com" aria-pressed="false">WUA COM</button>
+          <button type="button" class="choice" data-source="http" aria-pressed="false">网页抓取</button>
+        </div>
+        <p class="field-hint" id="sourceHint">Auto：优先使用 Windows Update Agent COM API，无结果或失败时自动回退 Catalog 网页抓取。</p>
+      </div>
+
+      <div class="card" data-od-id="settings-connections">
+        <div class="panel-title"><div><h2>并行下载连接数</h2><div class="card-sub">对应 CLI：--connections</div></div></div>
+        <div class="range-row">
+          <input type="range" id="connRange" min="1" max="16" step="1" value="8" aria-describedby="connHint">
+          <span class="val" id="connVal">8 <small>/ 16</small></span>
+        </div>
+        <p class="field-hint" id="connHint">微软 CDN 支持分段并行；断流时每段独立续传。实际分段数会被封顶到 8。</p>
+      </div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:16px" data-od-id="settings-preview">
+        <div class="panel-title"><div><h2>更新选择</h2><div class="card-sub">默认只安装每月安全「B」版</div></div></div>
+        <label class="switch"><input type="checkbox" id="previewToggleSettings"><span class="track" aria-hidden="true"></span><span class="sw-label">允许 Preview（"C"版）更新</span></label>
+        <p class="field-hint">对应 CLI：--allow-preview。Preview 版包含功能性变更但未经月度安全批次验证，默认不选。</p>
+        <div style="border-top:1px solid var(--border);margin:14px 0 12px"></div>
+        <label class="switch"><input type="checkbox" id="verboseToggle" checked><span class="track" aria-hidden="true"></span><span class="sw-label">详细日志（--verbose）</span></label>
+        <p class="field-hint">每次检查、下载、校验与安装结果都会写入按日滚动的日志文件。</p>
+      </div>
+
+      <div class="card" data-od-id="settings-paths">
+        <div class="panel-title"><div><h2>数据目录</h2><div class="card-sub">%LOCALAPPDATA%\WindowsCumulativeUpdater</div></div></div>
+        <div class="path-list">
+          <div class="path-row"><svg aria-hidden="true"><use href="#i-folder"/></svg><code>downloads\ — KB&lt;号&gt;.msu 与断点续传元数据</code><span class="pill neutral">1.03 GB</span></div>
+          <div class="path-row"><svg aria-hidden="true"><use href="#i-folder"/></svg><code>logs\ — 按日滚动 wcu.log</code><span class="pill neutral">12 MB</span></div>
+          <div class="path-row"><svg aria-hidden="true"><use href="#i-folder"/></svg><code>state.json — 检查/安装/已验证哈希</code><span class="pill ok">完好</span></div>
+        </div>
+        <p class="field-hint">下载域名白名单：catalog.update.microsoft.com、*.windowsupdate.com、*.update.microsoft.com、*.delivery.mp.microsoft.com — 白名单之外的地址一律拒绝。</p>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- APPEND-VIEWS -->
+    </main>
+  </div>
+</div>
+
+<div class="demo-flag" aria-hidden="true">交互原型 · 数据为演示</div>
+
+<div class="drawer-veil" id="drawerVeil"></div>
+<aside class="drawer" id="entryDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+  <div class="drawer-head">
+    <h2 id="drawerTitle">更新详情</h2>
+    <button type="button" class="icon-btn" id="drawerClose" aria-label="关闭详情"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <dl id="drawerBody"><!-- JS 填充 --></dl>
+  <div style="margin-top:18px;display:flex;gap:10px">
+    <button type="button" class="btn primary" id="drawerDl"><svg aria-hidden="true"><use href="#i-download"/></svg>下载此更新</button>
+    <button type="button" class="btn" id="drawerCancel">关闭</button>
+  </div>
+</aside>
+
+<div class="modal-veil" id="rebootModal" hidden>
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="rebootTitle" aria-describedby="rebootDesc">
+    <h2 id="rebootTitle">立即重启？</h2>
+    <p id="rebootDesc">重启将使已安装的累积更新生效。请先保存你的工作——wcu 永远不会代替你决定重启时机，这一步由你确认。</p>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="rebootCancel">稍后</button>
+      <button type="button" class="btn primary" id="rebootConfirm"><svg aria-hidden="true"><use href="#i-restart"/></svg>重启</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-zone" id="toastZone" role="status" aria-live="polite"></div>
+<script>
+(function(){
+"use strict";
+var $=function(s,c){return (c||document).querySelector(s)};
+var $$=function(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))};
+
+/* ---------- toast ---------- */
+var toastZone=$("#toastZone");
+function toast(msg){
+  var t=document.createElement("div");
+  t.className="toast";
+  t.innerHTML='<svg aria-hidden="true"><use href="#i-ok"/></svg>';
+  t.appendChild(document.createTextNode(msg));
+  toastZone.appendChild(t);
+  setTimeout(function(){t.remove()},3200);
+}
+$$("[data-demo-toast]").forEach(function(b){b.addEventListener("click",function(){toast(b.getAttribute("data-demo-toast"))})});
+
+/* ---------- 视图导航 ---------- */
+var views={};
+$$(".view").forEach(function(v){views[v.getAttribute("data-view")]=v});
+var navBtns=$$("[data-nav]");
+function goto(name){
+  Object.keys(views).forEach(function(k){views[k].hidden=(k!==name)});
+  navBtns.forEach(function(b){
+    if(b.getAttribute("data-nav")===name){b.setAttribute("aria-current","true")}
+    else{b.removeAttribute("aria-current")}
+  });
+  $("#main").scrollTop=0;
+}
+navBtns.forEach(function(b){b.addEventListener("click",function(){goto(b.getAttribute("data-nav"))})});
+$$("[data-goto]").forEach(function(b){b.addEventListener("click",function(){goto(b.getAttribute("data-goto"))})});
+
+/* ---------- 五态 / 子场景切换 ---------- */
+function setState(view,state){
+  var wrap=$('[data-state-wrap="'+view+'"]');
+  if(!wrap)return;
+  $$("[data-state-panel]",wrap).forEach(function(p){
+    p.hidden=(p.getAttribute("data-state-panel")!==state);
+  });
+  $$('[data-setstate^="'+view+':"]',wrap).forEach(function(b){
+    b.setAttribute("aria-pressed",String(b.getAttribute("data-setstate")===view+":"+state));
+  });
+  if(view==="overview"&&state==="loading"){
+    setTimeout(function(){
+      var panel=$('[data-state-panel="loading"]',wrap);
+      if(panel&&!panel.hidden&&$("#slowHint"))$("#slowHint").hidden=false;
+    },8000);
+  }else if($("#slowHint")){$("#slowHint").hidden=true}
+}
+$$("[data-setstate]").forEach(function(b){
+  b.addEventListener("click",function(){
+    var parts=b.getAttribute("data-setstate").split(":");
+    setState(parts[0],parts[1]);
+  });
+});
+$$("[data-demo-reset]").forEach(function(b){
+  b.addEventListener("click",function(){setState(b.getAttribute("data-demo-reset"),"populated")});
+});
+/* 安装结果演示 */
+$$("[data-setoutcome]").forEach(function(b){
+  b.addEventListener("click",function(){
+    var target=b.getAttribute("data-setoutcome");
+    $$("[data-outcome]").forEach(function(o){o.hidden=(o.getAttribute("data-outcome")!==target)});
+    $$("[data-setoutcome]").forEach(function(x){x.setAttribute("aria-pressed",String(x===b))});
+    $$("[data-outcome]").forEach(function(o){o.classList.toggle("live",!o.hidden)});
+  });
+});
+
+/* ---------- 检查更新 ---------- */
+var checkBtn=$("#btnCheck");
+if(checkBtn)checkBtn.addEventListener("click",function(){
+  setState("overview","loading");
+  checkBtn.disabled=true;
+  setTimeout(function(){
+    var now=new Date();
+    var stamp=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0")+" "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+    var sc=$("#statLastCheck"),hc=$("#histLastCheck");
+    if(sc)sc.textContent=stamp; if(hc)hc.textContent=stamp;
+    var ck=$("#ovKicker");
+    if(ck)ck.textContent="概览 · "+stamp.slice(0,10)+" · 星期"+"日一二三四五六".charAt(now.getDay());
+    setState("overview","populated");
+    checkBtn.disabled=false;
+    toast("检查完成：KB5046700（2026-12 安全 B 版）可用");
+  },3000);
+});
+
+/* ---------- Preview 开关（两处联动） ---------- */
+var pvCatalog=$("#previewToggle"),pvSettings=$("#previewToggleSettings");
+function syncPreview(on){
+  if(pvCatalog)pvCatalog.checked=on;
+  if(pvSettings)pvSettings.checked=on;
+  var row=document.querySelector('[data-preview-row]');
+  if(row)row.hidden=!on;
+  var c=$("#catalogCount");
+  if(c)c.textContent=on?"共 5 个候选（含 Preview）· 点击行查看详情 · 仅收录版本与架构精确匹配的条目":"共 4 个候选 · 点击行查看详情 · 仅收录版本与架构精确匹配的条目";
+}
+if(pvCatalog)pvCatalog.addEventListener("change",function(){syncPreview(pvCatalog.checked)});
+if(pvSettings)pvSettings.addEventListener("change",function(){syncPreview(pvSettings.checked)});
+
+/* ---------- 设置：来源 / 连接数 / 保存 ---------- */
+var sourceHints={
+  auto:"Auto：优先使用 Windows Update Agent COM API，无结果或失败时自动回退 Catalog 网页抓取。",
+  com:"WUA COM：走本机 Windows Update Agent 接口，需 STA 线程，查询通常最稳。",
+  http:"网页抓取：直接解析 catalog.update.microsoft.com 结果页，适合 COM 数据存储损坏（0x80248014）的机器。"
+};
+$$("[data-source]").forEach(function(b){
+  b.addEventListener("click",function(){
+    $$("[data-source]").forEach(function(x){x.setAttribute("aria-pressed",String(x===b))});
+    var h=$("#sourceHint"); if(h)h.textContent=sourceHints[b.getAttribute("data-source")];
+  });
+});
+var connRange=$("#connRange"),connVal=$("#connVal");
+if(connRange)connRange.addEventListener("input",function(){
+  connVal.innerHTML=connRange.value+' <small>/ 16</small>';
+});
+var saveBtn=$("#btnSaveSettings");
+if(saveBtn)saveBtn.addEventListener("click",function(){toast("设置已保存（演示 — 实际写入 state.json）")});
+
+/* ---------- 下载动画 ---------- */
+var segGrid=$("#segGrid");
+if(segGrid){
+  var rates=[.62,.71,.55,.66,.74,.49,.68,.58]; /* 每段相对速率 */
+  var prog=rates.map(function(){return 47});   /* 起始 47% 总体 */
+  prog=[96,100,97,88,100,92,74,81];            /* 递增中 */
+  var running=true,rafId=null,lastT=0;
+  function renderSegs(){
+    segGrid.innerHTML="";
+    var total=0;
+    prog.forEach(function(p,i){total+=p});
+    var avg=total/prog.length;
+    prog.forEach(function(p,i){
+      var cell=document.createElement("div");
+      cell.className="seg-cell"+(p>=100?" done":"");
+      var st=p>=100?"完成":(running?"传输中":"已暂停");
+      cell.innerHTML='<div class="seg-top"><span class="n">#'+(i+1)+'</span><span>'+Math.min(p,100).toFixed(0)+'%</span></div>'
+        +'<div class="mini"><i style="width:'+Math.min(p,100)+'%"></i></div>'
+        +'<div class="seg-state">'+st+'</div>';
+      segGrid.appendChild(cell);
+    });
+    var pctEl=$("#dlPct"),barEl=$("#dlBar"),metaEl=$("#dlMeta");
+    if(pctEl)pctEl.textContent=Math.floor(avg)+"%";
+    if(barEl)barEl.style.transform="scaleX("+(avg/100)+")";
+    if(metaEl)metaEl.textContent=Math.round(10.337*avg)+" MB / 1.03 GB · "+(running?"38.2 MB/s":"已暂停")+" · 剩余约 "+Math.max(0,Math.round((100-avg)/3))+" 秒";
+    if(avg>=100){
+      running=false;
+      setState("dlmode","verified");
+      toast("下载完成：SHA256 与签名校验通过");
+      return;
+    }
+  }
+  function tick(t){
+    if(!lastT)lastT=t;
+    var dt=Math.min((t-lastT)/1000,.1); lastT=t;
+    if(running){
+      var any=false;
+      prog=prog.map(function(p,i){
+        if(p<100){any=true;return Math.min(100,p+rates[i]*dt*22)}
+        return p;
+      });
+      renderSegs();
+    }
+    if(running||prog.some(function(p){return p<100}))rafId=requestAnimationFrame(tick);
+  }
+  /* 8 段初始：静态 47%，进入下载视图后才启动动画 */
+  prog=[47,48,46,47,49,46,48,47];
+  renderSegs();
+  var dlStarted=false;
+  function startDl(){if(dlStarted)return;dlStarted=true;lastT=0;rafId=requestAnimationFrame(tick)}
+  var pauseBtn=$("#dlPause");
+  if(pauseBtn)pauseBtn.addEventListener("click",function(){
+    running=!running;
+    pauseBtn.innerHTML=running
+      ?'<svg aria-hidden="true"><use href="#i-pause"/></svg>暂停'
+      :'<svg aria-hidden="true"><use href="#i-play"/></svg>继续';
+    if(running){lastT=0;rafId=requestAnimationFrame(tick)}
+  });
+  var restartBtn=$("#dlRestart");
+  if(restartBtn)restartBtn.addEventListener("click",function(){
+    prog=[0,0,0,0,0,0,0,0];
+    running=true; lastT=0; dlStarted=true;
+    pauseBtn.innerHTML='<svg aria-hidden="true"><use href="#i-pause"/></svg>暂停';
+    setState("dlmode","running");
+    cancelAnimationFrame(rafId);
+    rafId=requestAnimationFrame(tick);
+  });
+  /* 首次进入下载视图时启动 */
+  var origGoto=goto;
+  goto=function(name){origGoto(name);if(name==="download")startDl()};
+}
+
+/* ---------- 复制 ---------- */
+$$("[data-copy]").forEach(function(b){
+  b.addEventListener("click",function(){
+    var txt=b.getAttribute("data-copy");
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){toast("SHA256 已复制到剪贴板")},function(){toast("复制失败 — 请手动选择文本")})}
+    else{toast("SHA256 已复制（演示）")}
+  });
+});
+
+/* ---------- 重启确认 modal ---------- */
+var rebootModal=$("#rebootModal"),rebootCancel=$("#rebootCancel"),rebootConfirm=$("#rebootConfirm"),rebootOpen=$("#btnReboot"),lastFocus=null;
+function openModal(){lastFocus=document.activeElement;rebootModal.hidden=false;requestAnimationFrame(function(){rebootModal.classList.add("open");rebootCancel.focus()})}
+function closeModal(){rebootModal.classList.remove("open");rebootModal.hidden=true;if(lastFocus)lastFocus.focus()}
+if(rebootOpen)rebootOpen.addEventListener("click",openModal);
+if(rebootCancel)rebootCancel.addEventListener("click",closeModal);
+if(rebootConfirm)rebootConfirm.addEventListener("click",function(){closeModal();toast("正在请求系统重启（演示 — wcu 仅调用系统关机流程）")});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"&&!rebootModal.hidden)closeModal();
+  if(e.key==="Escape"&&drawer.classList.contains("open"))closeDrawer();
+});
+
+/* ---------- 详情 drawer ---------- */
+var drawer=$("#entryDrawer"),drawerVeil=$("#drawerVeil"),drawerBody=$("#drawerBody"),drawerCloseBtn=$("#drawerClose"),drawerCancelBtn=$("#drawerCancel"),drawerDlBtn=$("#drawerDl");
+var ENTRIES={
+  KB5046700:{kb:"KB5046700",title:"2026-12 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5046700)",guid:"de28e479-1a5f-4c02-9b3e-77f2a10c8d41",size:"1,033,700,528 字节（1.03 GB）",cls:"Security Updates",pub:"2026-12-08",arch:"x64",ym:"2026-12",pill:'<span class="pill acc"><span class="pdot"></span>推荐 · 最新安全 B 版</span>'},
+  KB5046899:{kb:"KB5046899",title:"2026-12 Cumulative Update Preview for Windows 10 Version 22H2 for x64-based Systems (KB5046899)",guid:"6f1b93a2-c8d4-42e7-b05a-2e93d7f61c58",size:"1,061,000,000 字节",cls:"Updates",pub:"2026-11-24",arch:"x64",ym:"2026-12",pill:'<span class="pill neutral">Preview（C 版）</span>'},
+  KB5044298:{kb:"KB5044298",title:"2026-11 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5044298)",guid:"a3c7d291-88b4-4f60-92c1-d5e7a03b94f2",size:"1,014,000,000 字节（986 MB）",cls:"Security Updates",pub:"2026-11-10",arch:"x64",ym:"2026-11",pill:'<span class="pill ok"><span class="pdot"></span>已安装</span>'},
+  KB5041585:{kb:"KB5041585",title:"2026-10 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5041585)",guid:"b8e2f053-71c9-4d38-a907-6c14e28b3d76",size:"998,000,000 字节（952 MB）",cls:"Security Updates",pub:"2026-10-13",arch:"x64",ym:"2026-10",pill:'<span class="pill neutral">历史候选</span>'},
+  KB5039302:{kb:"KB5039302",title:"2026-09 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5039302)",guid:"c9d3a174-2b56-4e81-8f0c-93a7d41b6e25",size:"987,000,000 字节（941 MB）",cls:"Security Updates",pub:"2026-09-08",arch:"x64",ym:"2026-09",pill:'<span class="pill neutral">历史候选</span>'}
+};
+var drawerLastFocus=null;
+function openDrawer(kb){
+  var e=ENTRIES[kb]; if(!e)return;
+  drawerBody.innerHTML="";
+  var pillRow=document.createElement("div");
+  pillRow.style.marginBottom="12px";pillRow.innerHTML=e.pill;
+  drawerBody.appendChild(pillRow);
+  [["KB 号",'<span style="font-weight:600">'+e.kb+"</span>"],["update_id",e.guid],["标题",'<span style="overflow-wrap:anywhere">'+e.title+"</span>"],["分类",e.cls],["发布日期",e.pub],["适用架构",e.arch],["年月",e.ym],["大小",e.size],["下载域名白名单","仅 catalog.update.microsoft.com 与 *.windowsupdate.com"]].forEach(function(row){
+    var d=document.createElement("div");d.className="sys-fact";
+    var dt=document.createElement("dt");dt.textContent=row[0];
+    var dd=document.createElement("dd");dd.innerHTML=row[1];
+    d.appendChild(dt);d.appendChild(dd);drawerBody.appendChild(d);
+  });
+  drawerLastFocus=document.activeElement;
+  drawer.hidden=false;
+  requestAnimationFrame(function(){
+    drawer.classList.add("open");drawerVeil.classList.add("open");
+    drawerCloseBtn.focus();
+  });
+}
+function closeDrawer(){
+  drawer.classList.remove("open");drawerVeil.classList.remove("open");
+  if(drawerLastFocus)drawerLastFocus.focus();
+}
+$$("[data-entry]").forEach(function(row){
+  row.addEventListener("click",function(){openDrawer(row.getAttribute("data-entry"))});
+  row.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openDrawer(row.getAttribute("data-entry"))}});
+});
+if(drawerCloseBtn)drawerCloseBtn.addEventListener("click",closeDrawer);
+if(drawerCancelBtn)drawerCancelBtn.addEventListener("click",closeDrawer);
+if(drawerVeil)drawerVeil.addEventListener("click",closeDrawer);
+if(drawerDlBtn)drawerDlBtn.addEventListener("click",function(){closeDrawer();goto("download");setState("dlmode","running")});
+
+/* ---------- 安装按钮 ---------- */
+var installBtn=$("#btnInstall");
+if(installBtn)installBtn.addEventListener("click",function(){
+  setState("install","loading");
+  installBtn.disabled=true;
+  setTimeout(function(){
+    setState("install","populated");
+    installBtn.disabled=false;
+    /* 与仪表盘横幅呼应：切到"需重启"结果 */
+    var rb=document.querySelector('[data-setoutcome="reboot"]');
+    if(rb)rb.click();
+    toast("KB5046700 安装完成，需要重启后生效（演示）");
+  },2600);
+});
+})();
+</script>
+</body>
+</html>
+
