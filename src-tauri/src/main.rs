@@ -301,7 +301,7 @@ fn save_settings(
 }
 
 /// Windows 系统工具的绝对路径（避免 PATH / 应用目录劫持，
-/// 与 install.rs 的 wusa_path 同一纪律）。
+/// 与 install.rs 的 `wusa_path` 同一纪律）。
 fn system_tool(relative: &str) -> Result<PathBuf, String> {
     let root =
         std::env::var_os("SystemRoot").ok_or_else(|| "环境变量 SystemRoot 未设置".to_string())?;
@@ -312,12 +312,12 @@ fn system_tool(relative: &str) -> Result<PathBuf, String> {
 /// 白名单为精确匹配后端自己算出的两个已知目录——不做任何词法前缀
 /// 比较，`..`、junction、编码变体一律落到匹配失败。
 #[tauri::command]
-fn open_data_dir(dir: String) -> Result<Value, String> {
+fn open_data_dir(dir: &str) -> Result<Value, String> {
     let allowed = [
         paths::downloads_dir().map_err(err_s)?,
         paths::logs_dir().map_err(err_s)?,
     ];
-    let target = PathBuf::from(&dir);
+    let target = Path::new(dir);
     if !allowed.iter().any(|p| p == &target) {
         return Err("只允许打开 downloads 或 logs 数据目录".to_string());
     }
