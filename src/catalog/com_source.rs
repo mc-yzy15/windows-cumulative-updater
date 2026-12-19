@@ -154,8 +154,7 @@ fn to_entry(update: &IUpdate, criteria: &SearchCriteria) -> Option<CatalogEntry>
     let size_bytes = decimal_to_u64(unsafe { update.MaxDownloadSize() }.ok()?);
     let classification = unsafe { update.Categories() }
         .ok()
-        .map(|c| collect_category_names(&c))
-        .unwrap_or_default();
+        .map_or_else(String::new, |c| collect_category_names(&c));
     Some(CatalogEntry {
         update_id,
         kb: parsed.kb,

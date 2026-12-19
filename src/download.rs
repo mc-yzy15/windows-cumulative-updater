@@ -124,9 +124,15 @@ impl ProgressReporter {
         self.resumed.store(resumed, Ordering::Relaxed);
         let downloaded = segments.iter().map(|s| s.done).sum();
         {
-            let mut meta = self.seg_meta.lock().unwrap_or_else(|p| p.into_inner());
+            let mut meta = self
+                .seg_meta
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             *meta = segments.iter().map(|s| (s.index, s.len())).collect();
-            let mut done = self.seg_done.lock().unwrap_or_else(|p| p.into_inner());
+            let mut done = self
+                .seg_done
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             // 多直链重试会复用同一 reporter：换 URL 后分段从 0 开始，清掉上一轮残留
             done.clear();
             for s in segments {
@@ -142,7 +148,10 @@ impl ProgressReporter {
             pb.set_position(downloaded);
             self.tui = Some(pb);
         }
-        *self.last_emit.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
+        *self
+            .last_emit
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
     }
 
     /// 分段 worker 的进度更新（每 chunk 一次；GUI 模式节流）。
@@ -155,11 +164,14 @@ impl ProgressReporter {
         if self.cb.is_some() {
             self.seg_done
                 .lock()
-                .unwrap_or_else(|p| p.into_inner())
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .insert(seg_index, seg_done);
             // 判定与更新持同一把锁，避免并发 worker 双发
             let should_emit = {
-                let mut last = self.last_emit.lock().unwrap_or_else(|p| p.into_inner());
+                let mut last = self
+                    .last_emit
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 let expired = last.map_or(true, |t| t.elapsed() >= GUI_EMIT_INTERVAL);
                 if expired {
                     *last = Some(Instant::now());
@@ -186,8 +198,14 @@ impl ProgressReporter {
     #[allow(clippy::cast_precision_loss)]
     fn snapshot(&self, downloaded: u64) -> ProgressSnapshot {
         let total = self.total.load(Ordering::Relaxed);
-        let meta = self.seg_meta.lock().unwrap_or_else(|p| p.into_inner());
-        let done = self.seg_done.lock().unwrap_or_else(|p| p.into_inner());
+        let meta = self
+            .seg_meta
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let done = self
+            .seg_done
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let segments = meta
             .iter()
             .map(|(index, len)| {
