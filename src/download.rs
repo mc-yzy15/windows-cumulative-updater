@@ -172,7 +172,7 @@ impl ProgressReporter {
                     .last_emit
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let expired = last.map_or(true, |t| t.elapsed() >= GUI_EMIT_INTERVAL);
+                let expired = last.is_none_or(|t| t.elapsed() >= GUI_EMIT_INTERVAL);
                 if expired {
                     *last = Some(Instant::now());
                 }
