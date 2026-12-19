@@ -1,6 +1,8 @@
 name: Release
 
-# 打 tag（如 v0.2.0）时构建并发布 Windows 便携 exe 到 GitHub Release
+# 打 tag（如 v0.2.0）时构建并发布 Windows 便携 exe 到 GitHub Release。
+# 本仓库是 SHA-256 对象格式仓库——不用 actions/checkout（其 fetch 不声明
+# object-format 会报 mismatched algorithms），手动 clone。
 on:
   push:
     tags:
@@ -8,11 +10,12 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2022
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - name: 拉取源码（手动 clone）
+        run: git clone --depth=1 --branch $env:GITHUB_REF_NAME https://github.com/mc-yzy15/windows-cumulative-updater.git .
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: 构建发布版（CLI + GUI 壳）
