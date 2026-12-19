@@ -318,7 +318,7 @@ fn open_data_dir(dir: &str) -> Result<Value, String> {
         paths::logs_dir().map_err(err_s)?,
     ];
     let target = Path::new(dir);
-    if !allowed.iter().any(|p| p == &target) {
+    if !allowed.iter().any(|p| p == target) {
         return Err("只允许打开 downloads 或 logs 数据目录".to_string());
     }
     Command::new(system_tool("explorer.exe")?)
