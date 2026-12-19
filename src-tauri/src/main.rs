@@ -10,7 +10,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +19,6 @@ use chrono::{Datelike, Local, Utc};
 use serde_json::{Value, json};
 use tauri::Emitter;
 
-use windows_cumulative_updater as wcu;
 use wcu::catalog::{Arch, SearchCriteria, SourceKind, build_source, filter};
 use wcu::detect;
 use wcu::download;
@@ -28,6 +27,7 @@ use wcu::paths;
 use wcu::state::State;
 use wcu::verify;
 use wcu::version_map;
+use windows_cumulative_updater as wcu;
 
 /// 单任务闸：同一时间只允许一个下载 / 安装任务（前端按钮另有禁用态兜底）。
 static JOB_BUSY: AtomicBool = AtomicBool::new(false);
@@ -136,9 +136,9 @@ fn fetch_job(
     let dest = dir.join(format!("KB{kb}.msu"));
 
     // 已有通过校验的本地缓存 → 跳过下载，直接复用
-    let cached = state
-        .verified_hash(kb)
-        .is_some_and(|pin| dest.exists() && verify::sha256_file(&dest).is_ok_and(|sha| sha == pin.sha256));
+    let cached = state.verified_hash(kb).is_some_and(|pin| {
+        dest.exists() && verify::sha256_file(&dest).is_ok_and(|sha| sha == pin.sha256)
+    });
 
     let dl = if cached {
         let v = verify::verify_msu(&dest, kb, &state).map_err(err_s)?;
@@ -164,9 +164,8 @@ fn fetch_job(
         let callback: download::ProgressCallback = Arc::new(move |snap| {
             let _ = emitter.emit("download-progress", snap);
         });
-        let dl =
-            download::download_msu_with_report(&best, &urls, &dir, connections, callback)
-                .map_err(err_s)?;
+        let dl = download::download_msu_with_report(&best, &urls, &dir, connections, callback)
+            .map_err(err_s)?;
         let v = verify::verify_msu(&dl.path, kb, &state).map_err(err_s)?;
         let mut state = State::load();
         state.record_verified(kb, v.sha256.clone(), v.size_bytes);
@@ -216,8 +215,16 @@ async fn start_download(
     if JOB_BUSY.swap(true, Ordering::SeqCst) {
         return Ok(json!({ "started": false, "reason": "已有任务进行中，请等待其完成" }));
     }
+    let app_for_task = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let out = fetch_job(&app, kb, &source, connections, allow_preview, false);
+        let out = fetch_job(
+            &app_for_task,
+            kb,
+            &source,
+            connections,
+            allow_preview,
+            false,
+        );
         JOB_BUSY.store(false, Ordering::SeqCst);
         out
     })
@@ -250,8 +257,9 @@ async fn start_install(
     if JOB_BUSY.swap(true, Ordering::SeqCst) {
         return Ok(json!({ "started": false, "reason": "已有任务进行中，请等待其完成" }));
     }
+    let app_for_task = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let out = fetch_job(&app, kb, &source, connections, allow_preview, true);
+        let out = fetch_job(&app_for_task, kb, &source, connections, allow_preview, true);
         JOB_BUSY.store(false, Ordering::SeqCst);
         out
     })
@@ -275,10 +283,15 @@ fn save_settings(
 ) -> Result<Value, String> {
     let mut state = State::load();
     if let Some(s) = source {
-        state.settings.source = Some(s);
+        let v = s.to_lowercase();
+        if v != "auto" && v != "com" && v != "http" {
+            return Err("source 只允许 auto / com / http".to_string());
+        }
+        state.settings.source = Some(v);
     }
     if let Some(c) = connections {
-        state.settings.connections = Some(c);
+        // 与 CLI 消费端一致的范围；防异常值落盘
+        state.settings.connections = Some(c.clamp(1, 16));
     }
     if let Some(p) = allow_preview {
         state.settings.allow_preview = Some(p);
@@ -287,22 +300,38 @@ fn save_settings(
     Ok(json!({ "saved": true }))
 }
 
-/// 打开应用数据目录（downloads / logs）；拒绝 base 之外的路径。
+/// Windows 系统工具的绝对路径（避免 PATH / 应用目录劫持，
+/// 与 install.rs 的 wusa_path 同一纪律）。
+fn system_tool(relative: &str) -> Result<PathBuf, String> {
+    let root =
+        std::env::var_os("SystemRoot").ok_or_else(|| "环境变量 SystemRoot 未设置".to_string())?;
+    Ok(PathBuf::from(root).join(relative))
+}
+
+/// 打开应用数据目录（downloads / logs）。
+/// 白名单为精确匹配后端自己算出的两个已知目录——不做任何词法前缀
+/// 比较，`..`、junction、编码变体一律落到匹配失败。
 #[tauri::command]
 fn open_data_dir(dir: String) -> Result<Value, String> {
-    let base = paths::app_dir().map_err(err_s)?;
-    let target = Path::new(&dir);
-    if !target.starts_with(&base) {
-        return Err("只允许打开应用数据目录".to_string());
+    let allowed = [
+        paths::downloads_dir().map_err(err_s)?,
+        paths::logs_dir().map_err(err_s)?,
+    ];
+    let target = PathBuf::from(&dir);
+    if !allowed.iter().any(|p| p == &target) {
+        return Err("只允许打开 downloads 或 logs 数据目录".to_string());
     }
-    Command::new("explorer").arg(target).spawn().map_err(err_s)?;
+    Command::new(system_tool("explorer.exe")?)
+        .arg(target)
+        .spawn()
+        .map_err(err_s)?;
     Ok(json!({ "ok": true }))
 }
 
 /// 用户在确认对话框里点了「重启」——由人触发的系统重启。
 #[tauri::command]
 fn reboot_now() -> Result<Value, String> {
-    Command::new("shutdown")
+    Command::new(system_tool("System32\\shutdown.exe")?)
         .args(["/r", "/t", "0"])
         .spawn()
         .map_err(err_s)?;

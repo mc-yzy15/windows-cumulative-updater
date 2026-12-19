@@ -76,6 +76,7 @@ pub type ProgressCallback = Arc<dyn Fn(&ProgressSnapshot) + Send + Sync>;
 const GUI_EMIT_INTERVAL: Duration = Duration::from_millis(120);
 
 /// 下载进度上报目标：CLI 画 indicatif 进度条，GUI 走回调（120 ms 节流）。
+#[allow(clippy::struct_field_names)] // seg_meta / seg_done 语义上就是同一分段的两个视图
 pub struct ProgressReporter {
     kb: u32,
     /// CLI 模式的进度条；在 `begin` 拿到实际总长后创建。
@@ -117,6 +118,7 @@ impl ProgressReporter {
     }
 
     /// 拿到总长与初始分段状态（含断点续传的既有进度）后调用。
+    #[allow(clippy::option_if_let_else)] // clippy 的自动改写会与 &mut self.tui 赋值冲突（已知误报类）
     fn begin(&mut self, total: u64, resumed: bool, segments: &[SegmentState]) {
         self.total.store(total, Ordering::Relaxed);
         self.resumed.store(resumed, Ordering::Relaxed);
@@ -125,6 +127,8 @@ impl ProgressReporter {
             let mut meta = self.seg_meta.lock().unwrap_or_else(|p| p.into_inner());
             *meta = segments.iter().map(|s| (s.index, s.len())).collect();
             let mut done = self.seg_done.lock().unwrap_or_else(|p| p.into_inner());
+            // 多直链重试会复用同一 reporter：换 URL 后分段从 0 开始，清掉上一轮残留
+            done.clear();
             for s in segments {
                 if s.done > 0 {
                     done.insert(s.index, s.done);
@@ -153,25 +157,29 @@ impl ProgressReporter {
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .insert(seg_index, seg_done);
-            let throttle = self
-                .last_emit
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .is_some_and(|t| t.elapsed() < GUI_EMIT_INTERVAL);
-            if !throttle {
-                *self.last_emit.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
+            // 判定与更新持同一把锁，避免并发 worker 双发
+            let should_emit = {
+                let mut last = self.last_emit.lock().unwrap_or_else(|p| p.into_inner());
+                let expired = last.map_or(true, |t| t.elapsed() >= GUI_EMIT_INTERVAL);
+                if expired {
+                    *last = Some(Instant::now());
+                }
+                expired
+            };
+            if should_emit {
                 self.emit_force(downloaded);
             }
         }
     }
 
     /// 下载收尾：CLI 清除进度条，GUI 推一次无节流的终态快照。
-    fn finish(&self) {
+    /// `downloaded` 传真实值（progress 原子），分段失败时不谎报 100%。
+    fn finish(&self, downloaded: u64) {
         if let Some(pb) = &self.tui {
             pb.finish_and_clear();
         }
         if self.cb.is_some() {
-            self.emit_force(self.total.load(Ordering::Relaxed));
+            self.emit_force(downloaded);
         }
     }
 
@@ -313,7 +321,13 @@ pub fn download_msu(
     dest_dir: &Path,
     connections: usize,
 ) -> Result<DownloadResult> {
-    download_msu_report(entry, urls, dest_dir, connections, &ProgressReporter::tui(entry.kb))
+    download_msu_report(
+        entry,
+        urls,
+        dest_dir,
+        connections,
+        &mut ProgressReporter::tui(entry.kb),
+    )
 }
 
 /// 同 [`download_msu`]，但进度经回调推给调用方（GUI 用，无终端进度条）。
@@ -329,7 +343,7 @@ pub fn download_msu_with_report(
         urls,
         dest_dir,
         connections,
-        &ProgressReporter::gui(entry.kb, callback),
+        &mut ProgressReporter::gui(entry.kb, callback),
     )
 }
 
@@ -338,7 +352,7 @@ fn download_msu_report(
     urls: &[String],
     dest_dir: &Path,
     connections: usize,
-    report: &ProgressReporter,
+    report: &mut ProgressReporter,
 ) -> Result<DownloadResult> {
     std::fs::create_dir_all(dest_dir)?;
     let mut last_err: Option<Error> = None;
@@ -359,7 +373,7 @@ fn download_one(
     entry: &CatalogEntry,
     dest_dir: &Path,
     connections: usize,
-    report: &ProgressReporter,
+    report: &mut ProgressReporter,
 ) -> Result<DownloadResult> {
     let url = normalize_url(url_str)?;
     let client = Arc::new(build_download_client()?);
@@ -407,7 +421,7 @@ fn download_one(
         connections
     );
     run_segments_concurrently(&client, &url, &part, &mut segments, &progress, report);
-    report.finish();
+    report.finish(progress.load(Ordering::Relaxed));
 
     let incomplete = segments.iter().filter(|s| !s.is_complete()).count();
     if incomplete > 0 {

@@ -1430,7 +1430,7 @@ function startDownload(kb){
   if(head&&REAL_BOOT){head.textContent=REAL_BOOT.downloadsDir+"\\KB"+kb+".msu";}
   invoke("start_download",{kb:kb,source:CURRENT.source,connections:CURRENT.connections,allowPreview:CURRENT.allowPreview})
     .then(function(r){
-      if(r&&r.started===false){toast(r.reason||"任务未启动");}
+      if(r&&r.started===false){setState("download","empty");toast(r.reason||"任务未启动");}
     })
     .catch(function(e){
       setState("download","error");
@@ -1475,6 +1475,7 @@ if(ib){ib.addEventListener("click",function(){
   setState("install","loading");
   invoke("start_install",{kb:LAST_BEST?LAST_BEST.kb:null,source:CURRENT.source,connections:CURRENT.connections,allowPreview:CURRENT.allowPreview})
     .then(function(r){
+      if(r&&r.started===false){setState("install","populated");toast(r.reason||"任务未启动");return;}
       setState("install","populated");
       showOutcome(r.outcome||"Installed",r.rebootPending);
       var ready=document.querySelector('[data-od-id="install-ready"] .hash-row code');
@@ -1530,7 +1531,7 @@ if(ddb){ddb.addEventListener("click",function(){
 var dcl=$("#drawerClose"),dca=$("#drawerCancel"),dve=$("#drawerVeil");
 [dcl,dca,dve].forEach(function(el){if(el){el.addEventListener("click",closeDrawerReal);}});
 var openLog=document.querySelector('[data-demo-toast="已打开日志目录（演示）"]');
-if(openLog&&REAL_BOOT){var clone=openLog.cloneNode(true);openLog.replaceWith(clone);
+if(openLog&&REAL_BOOT){var clone=openLog.cloneNode(true);clone.removeAttribute("data-demo-toast");openLog.replaceWith(clone);
   clone.addEventListener("click",function(){invoke("open_data_dir",{dir:REAL_BOOT.logsDir}).then(function(){toast("已打开日志目录");}).catch(function(e){toast("打开失败："+e);});});}
 
 /* ---------- 后端事件 ---------- */
@@ -1866,7 +1867,7 @@ $$("[data-entry]").forEach(function(row){
 if(drawerCloseBtn)drawerCloseBtn.addEventListener("click",closeDrawer);
 if(drawerCancelBtn)drawerCancelBtn.addEventListener("click",closeDrawer);
 if(drawerVeil)drawerVeil.addEventListener("click",closeDrawer);
-if(drawerDlBtn)drawerDlBtn.addEventListener("click",function(){closeDrawer();goto("download");setState("dlmode","running")});
+if(drawerDlBtn&&!REAL)drawerDlBtn.addEventListener("click",function(){closeDrawer();goto("download");setState("dlmode","running")});
 
 /* ---------- 安装按钮 ---------- */
 var installBtn=$("#btnInstall");

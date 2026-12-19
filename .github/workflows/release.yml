@@ -19,7 +19,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: 构建发布版（CLI + GUI 壳）
-        run: cargo build --release
+        run: cargo build --release --workspace --locked
       - name: 收集产物
         shell: bash
         run: |
