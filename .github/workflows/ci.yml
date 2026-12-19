@@ -7,12 +7,18 @@ on:
 
 jobs:
   check:
-    # 本项目只编译 Windows 目标（Win32 API / wusa.exe / WebView2 壳）
-    runs-on: windows-latest
+    # 本项目只编译 Windows 目标（Win32 API / wusa.exe / WebView2 壳）。
+    # 固定 windows-2022：windows-2025-vs2026 镜像自带 Git 与 GitHub 服务端
+    # 协商失败（mismatched algorithms: client sha1; server sha256）
+    runs-on: windows-2022
     steps:
+      - name: 诊断 runner Git（可移除）
+        run: |
+          git --version
+          git ls-remote https://github.com/mc-yzy15/windows-cumulative-updater.git refs/heads/master
       - uses: actions/checkout@v4
         with:
-          # 显式按分支 ref 拉取：绕开按 SHA fetch 的对象可见性问题
+          # 显式按分支 ref 拉取
           ref: master
       - uses: dtolnay/rust-toolchain@stable
         with:
