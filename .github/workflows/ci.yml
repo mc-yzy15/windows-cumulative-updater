@@ -27,7 +27,7 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          git init .
+          git init --object-format=sha256 .
           git remote add origin https://github.com/mc-yzy15/windows-cumulative-updater.git
           if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
             git fetch --depth=1 origin "refs/pull/$env:PR_NUMBER/merge"
