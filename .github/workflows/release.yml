@@ -2,31 +2,55 @@ name: Release
 
 # 打 tag（如 v0.2.0）时构建并发布 Windows 便携 exe 到 GitHub Release。
 # 本仓库是 SHA-256 对象格式仓库——不用 actions/checkout（其 fetch 不声明
-# object-format 会报 mismatched algorithms），手动 clone。
+# object-format 会报 mismatched algorithms），手动 fetch tag。
 on:
   push:
     tags:
       - "v*"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-2022
-    permissions:
-      contents: write
+    timeout-minutes: 30
     steps:
-      - name: 拉取源码（手动 clone）
-        run: git clone --depth=1 --branch $env:GITHUB_REF_NAME https://github.com/mc-yzy15/windows-cumulative-updater.git .
+      - name: 拉取源码（手动 fetch tag）
+        run: |
+          git init .
+          git remote add origin https://github.com/mc-yzy15/windows-cumulative-updater.git
+          git fetch --depth=1 origin $env:GITHUB_REF
+          git checkout FETCH_HEAD
+      - name: 校验 tag 与 Cargo 版本一致
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME 与 Cargo.toml 版本 v$version 不一致，先改版本号再打 tag" >&2
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      # 发布前与 CI 同等把关：tag 指向的代码也必须过 fmt/clippy/测试，
+      # 不能只凭 master 上的 CI 记录就发版。
+      - name: 格式检查
+        run: cargo fmt --all --check
+      - name: Clippy（警告视为错误）
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: 测试
+        run: cargo test --workspace --locked
       - name: 构建发布版（CLI + GUI 壳）
         run: cargo build --release --workspace --locked
-      - name: 收集产物
+      - name: 收集产物并生成校验和
         shell: bash
         run: |
           mkdir -p dist-release
           cp target/release/wcu.exe dist-release/wcu-cli-${GITHUB_REF_NAME}.exe
           cp target/release/wcu-app.exe dist-release/wcu-gui-${GITHUB_REF_NAME}-portable.exe
-          ls dist-release
+          cd dist-release && sha256sum *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: 发布到 GitHub Release
         uses: softprops/action-gh-release@v2
         with:

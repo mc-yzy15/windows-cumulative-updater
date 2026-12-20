@@ -5,16 +5,36 @@ on:
     branches: [master]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     # 本项目只编译 Windows 目标（Win32 API / wusa.exe / WebView2 壳）。
     # 注意：本仓库是 SHA-256 对象格式仓库，actions/checkout@v4 的 fetch
     # 不声明 object-format，会报 "mismatched algorithms: client sha1;
-    # server sha256"——因此这里手动 clone（runner git 2.56 原生支持）。
+    # server sha256"——因此这里手动 fetch（runner git 原生支持 sha256）。
+    # fetch 目标必须是触发本次运行的 ref 本身：PR 时拉 merge ref，
+    # 不能无条件 clone master，否则 PR 的 CI 测的是 master 而不是 PR 代码。
     runs-on: windows-2022
+    timeout-minutes: 30
     steps:
-      - name: 拉取源码（手动 clone，兼容 sha256 仓库）
-        run: git clone --depth=1 --branch master https://github.com/mc-yzy15/windows-cumulative-updater.git .
+      - name: 拉取源码（手动 fetch，兼容 sha256 仓库）
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git init .
+          git remote add origin https://github.com/mc-yzy15/windows-cumulative-updater.git
+          if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
+            git fetch --depth=1 origin "refs/pull/$env:PR_NUMBER/merge"
+          } else {
+            git fetch --depth=1 origin $env:GITHUB_REF
+          }
+          git checkout FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
