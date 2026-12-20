@@ -1,0 +1,168 @@
+name: Channel Build
+
+# 三个发布通道共用的构建/发布流程，由 nightly.yml / weekly.yml /
+# monthly.yml 按各自的定时计划调用：
+#   nightly -> Canary（预发布）  当天有提交才生成
+#   weekly  -> Beta（预发布）    本周有提交才生成
+#   monthly -> Stable（正式版）  本月有提交才生成
+# 周期一律按 Asia/Shanghai 计算。同一周期重复运行不会重复发版
+# （tag 已存在则跳过）；force=true 可绕过「周期内无提交」检查，
+# 但仍不会覆盖已存在的 tag。
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: "canary / beta / stable"
+        required: true
+        type: string
+      period:
+        description: "day / week / month"
+        required: true
+        type: string
+      force:
+        description: "周期内无提交也强制构建"
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: "只构建不发布（验证流水线用）"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: 拉取源码（手动 fetch，兼容 sha256 仓库）
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin https://github.com/mc-yzy15/windows-cumulative-updater.git
+          git fetch origin $env:GITHUB_REF
+          git checkout FETCH_HEAD
+
+      - name: 判断本周期是否有提交并生成版本号
+        id: gate
+        shell: bash
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          PERIOD: ${{ inputs.period }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          export TZ=Asia/Shanghai
+          today=$(date +%Y-%m-%d)
+          case "$PERIOD" in
+            day)
+              start="$today 00:00:00 +0800"
+              label=$(date +%Y%m%d)
+              title_date="$today"
+              ;;
+            week)
+              # 本周一 00:00（%u: 周一=1 … 周日=7）
+              start="$(date -d "$today -$(($(date +%u)-1)) days" +%Y-%m-%d) 00:00:00 +0800"
+              label=$(date +%G-W%V)
+              title_date="$label"
+              ;;
+            month)
+              # 只在每月最后一天真正执行（定时计划在 28–31 日触发）
+              if [ "$(date -d "$today +1 day" +%m)" = "$(date +%m)" ] && [ "$FORCE" != "true" ]; then
+                echo "今天 $today 不是本月最后一天，跳过 monthly。"
+                echo "go=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              start="$(date +%Y-%m-01) 00:00:00 +0800"
+              label=$(date +%Y-%m)
+              title_date="$label"
+              ;;
+            *)
+              echo "未知 period: $PERIOD" >&2
+              exit 1
+              ;;
+          esac
+          tag="${CHANNEL}-${label}"
+          echo "周期起点: $start / tag: $tag"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "tag $tag 已存在，本周期已发布过，跳过。"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          commits=$(git log --since="$start" --format=%H | wc -l)
+          echo "本周期提交数: $commits"
+          if [ "$commits" -eq 0 ] && [ "$FORCE" != "true" ]; then
+            echo "本周期无提交，跳过 ${CHANNEL} 构建。"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          {
+            echo "go=true"
+            echo "tag=$tag"
+            echo "label=$label"
+            echo "title_date=$title_date"
+            echo "commits=$commits"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.gate.outputs.go == 'true'
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        if: steps.gate.outputs.go == 'true'
+      - name: 格式检查
+        if: steps.gate.outputs.go == 'true'
+        run: cargo fmt --all --check
+      - name: Clippy（警告视为错误）
+        if: steps.gate.outputs.go == 'true'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: 测试
+        if: steps.gate.outputs.go == 'true'
+        run: cargo test --workspace --locked
+      - name: 构建发布版（CLI + GUI 壳）
+        if: steps.gate.outputs.go == 'true'
+        run: cargo build --release --workspace --locked
+
+      - name: 收集产物并生成校验和
+        if: steps.gate.outputs.go == 'true'
+        shell: bash
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          LABEL: ${{ steps.gate.outputs.label }}
+        run: |
+          mkdir -p dist-release
+          cp target/release/wcu.exe "dist-release/wcu-cli-${CHANNEL}-${LABEL}.exe"
+          cp target/release/wcu-app.exe "dist-release/wcu-gui-${CHANNEL}-${LABEL}-portable.exe"
+          cd dist-release && sha256sum *.exe > SHA256SUMS.txt && ls -la
+
+      - name: 发布到 GitHub Release
+        if: steps.gate.outputs.go == 'true' && !inputs.dry_run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+          TAG: ${{ steps.gate.outputs.tag }}
+          TITLE_DATE: ${{ steps.gate.outputs.title_date }}
+          COMMITS: ${{ steps.gate.outputs.commits }}
+          SHA: ${{ steps.gate.outputs.sha }}
+        run: |
+          case "$CHANNEL" in
+            canary) name="Canary"; prerelease="--prerelease"; desc="每日构建（Canary）：包含当天最新提交，未经完整验证，可能不稳定。" ;;
+            beta)   name="Beta";   prerelease="--prerelease"; desc="每周构建（Beta）：包含本周提交，经过 CI 把关，接近正式版。" ;;
+            stable) name="Stable"; prerelease="";             desc="每月构建（Stable）：本月正式版。" ;;
+          esac
+          notes=$(printf '%s\n\n- 通道：%s\n- 本周期提交数：%s\n- 构建提交：%s\n- 校验：下载后可用 SHA256SUMS.txt 核对文件哈希。' \
+            "$desc" "$name" "$COMMITS" "$SHA")
+          gh release create "$TAG" dist-release/* \
+            --target "$SHA" \
+            --title "wcu $name $TITLE_DATE" \
+            --notes "$notes" \
+            $prerelease
+
+      - name: Dry run 汇总
+        if: steps.gate.outputs.go == 'true' && inputs.dry_run
+        shell: bash
+        run: |
+          echo "dry_run：已构建 ${{ steps.gate.outputs.tag }} 的产物，未发布。"
+          ls -la dist-release

@@ -1,0 +1,35 @@
+name: Monthly (Stable)
+
+# 每月最后一天 23:50（Asia/Shanghai）检查：本月有提交才生成
+# Stable 正式版。GitHub cron 无法表达「最后一天」，故在 28–31 日
+# 触发，由 channel-build 内部判断当天是否为月末，非月末直接跳过。
+# GitHub cron 使用 UTC：15:50 UTC = 23:50 CST。
+on:
+  schedule:
+    - cron: "50 15 28-31 * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "非月末或本月无提交也强制构建"
+        type: boolean
+        default: false
+      dry_run:
+        description: "只构建不发布"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: channel-stable
+  cancel-in-progress: false
+
+jobs:
+  stable:
+    uses: ./.github/workflows/channel-build.yml
+    with:
+      channel: stable
+      period: month
+      force: ${{ inputs.force || false }}
+      dry_run: ${{ inputs.dry_run || false }}

@@ -1,0 +1,86 @@
+name: Hotfix
+
+# 手动发布 Release 时，只要 tag / 标题 / 说明任意一处带 "hotfix"
+# （不区分大小写），立刻按 master 最新一次推送的提交构建，
+# 并把产物上传到这个 Release 里（同名文件覆盖）。
+# 说明：草稿 Release 不触发，点 Publish 后才触发；之后编辑说明
+# 补上 hotfix 一词也会触发。手动触发时需填写目标 Release 的 tag。
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "目标 Release 的 tag（产物将上传到该 Release）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hotfix-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  hotfix:
+    # 手动触发直接执行；Release 事件要求 tag/标题/说明含 hotfix
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.release.tag_name, 'hotfix') ||
+      contains(github.event.release.name, 'hotfix') ||
+      contains(github.event.release.body, 'hotfix')
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: 拉取 master 最新推送（手动 fetch，兼容 sha256 仓库）
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin https://github.com/mc-yzy15/windows-cumulative-updater.git
+          git fetch origin refs/heads/master
+          git checkout FETCH_HEAD
+
+      - name: 记录构建提交
+        id: meta
+        shell: bash
+        run: |
+          export TZ=Asia/Shanghai
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "short=$(git rev-parse --short=7 HEAD)"
+            echo "date=$(date +%Y%m%d)"
+          } >> "$GITHUB_OUTPUT"
+          git log -1 --oneline
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: 格式检查
+        run: cargo fmt --all --check
+      - name: Clippy（警告视为错误）
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: 测试
+        run: cargo test --workspace --locked
+      - name: 构建发布版（CLI + GUI 壳）
+        run: cargo build --release --workspace --locked
+
+      - name: 收集产物并生成校验和
+        shell: bash
+        env:
+          DATE: ${{ steps.meta.outputs.date }}
+          SHORT: ${{ steps.meta.outputs.short }}
+        run: |
+          mkdir -p dist-release
+          cp target/release/wcu.exe "dist-release/wcu-cli-hotfix-${DATE}-${SHORT}.exe"
+          cp target/release/wcu-app.exe "dist-release/wcu-gui-hotfix-${DATE}-${SHORT}-portable.exe"
+          cd dist-release && sha256sum *.exe > "SHA256SUMS-hotfix-${DATE}-${SHORT}.txt" && ls -la
+
+      - name: 上传产物到该 Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          echo "上传到 Release: $TAG（构建提交 ${{ steps.meta.outputs.sha }}）"
+          gh release upload "$TAG" dist-release/* --clobber
