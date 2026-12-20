@@ -1,10 +1,9 @@
 name: Channel Build
 
-# 三个发布通道共用的构建/发布流程，由 nightly.yml / weekly.yml /
-# monthly.yml 按各自的定时计划调用：
-#   nightly -> Canary（预发布）  当天有提交才生成
-#   weekly  -> Beta（预发布）    本周有提交才生成
-#   monthly -> Stable（正式版）  本月有提交才生成
+# 定时发布通道的构建/发布流程，由 weekly.yml 调用：
+#   weekly -> Beta（预发布）  本周有提交才生成
+# （2026-12-20 决定只保留 Weekly，Nightly/Monthly 已移除；
+#   正式版仍走手动打 v* tag 的 release.yml。）
 # 周期一律按 Asia/Shanghai 计算。同一周期重复运行不会重复发版
 # （tag 已存在则跳过）；force=true 可绕过「周期内无提交」检查，
 # 但仍不会覆盖已存在的 tag。
